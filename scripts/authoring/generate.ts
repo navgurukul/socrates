@@ -27,7 +27,7 @@ export const candidateSchema = z.object({
   buggyContents: z
     .string()
     .describe(
-      "Full contents of the component file WITH the bug present. Default-exports the component."
+      "Full contents of the component file WITH the bug present. Default-exports the component. Must render without props, because the preview mounts it with none. No comment may point at the bug."
     ),
   fixedContents: z
     .string()

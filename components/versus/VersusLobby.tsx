@@ -11,6 +11,7 @@ import {
   toggleReady,
   type VersusRoomState,
 } from "@/lib/actions/versus";
+import { usePrepareEditor } from "@/hooks/usePrepareEditor";
 import { getCategory } from "@/lib/content/categories";
 import {
   VERSUS_MODES,
@@ -28,6 +29,9 @@ interface VersusLobbyProps {
 
 export function VersusLobby({ state, notify, onLeave }: VersusLobbyProps) {
   const [isBusy, setIsBusy] = useState(false);
+  // Done here so nobody loses match time to installing packages
+  const preparation = usePrepareEditor();
+  const isPreparing = preparation === "preparing";
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -187,6 +191,12 @@ export function VersusLobby({ state, notify, onLeave }: VersusLobbyProps) {
           })}
         </div>
 
+        {preparation === "failed" && (
+          <p role="alert" className="text-amber-400 text-sm text-center">
+            Your editor couldn&apos;t be prepared. You can still play, but reload
+            this page first to avoid a slow start.
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-red-400 text-sm text-center">
             {error}
@@ -197,21 +207,27 @@ export function VersusLobby({ state, notify, onLeave }: VersusLobbyProps) {
           <Button
             size="lg"
             onClick={() => run(() => startMatch(roomId))}
-            disabled={isBusy || blocker !== null}
+            disabled={isBusy || isPreparing || blocker !== null}
             className="w-full"
           >
             <Play className="w-5 h-5" />
-            {blocker ?? "Start match"}
+            {isPreparing
+              ? "Preparing your editor..."
+              : blocker ?? "Start match"}
           </Button>
         ) : (
           <Button
             size="lg"
             onClick={() => run(() => toggleReady(roomId))}
-            disabled={isBusy}
+            disabled={isBusy || (isPreparing && me.status !== "ready")}
             variant={me.status === "ready" ? "secondary" : "default"}
             className="w-full"
           >
-            {me.status === "ready" ? "Ready (click to undo)" : "I'm ready"}
+            {me.status === "ready"
+              ? "Ready (click to undo)"
+              : isPreparing
+              ? "Preparing your editor..."
+              : "I'm ready"}
           </Button>
         )}
       </div>

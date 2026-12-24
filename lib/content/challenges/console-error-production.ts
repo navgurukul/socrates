@@ -15,10 +15,10 @@ export const consoleErrorProductionBattle: Battle = {
 QA reports a TypeError in production console logs:
 \`Uncaught TypeError: Cannot read properties of undefined (reading 'startsWith')\`
 
-The app appears to work, but errors in production console hurt user experience and SEO.
+It happens for users who never uploaded a photo. They should see \`/avatars/default.png\` instead.
 
 ## Instructions
-1. Run the **Preview** to see the rendered app
+1. Run the **Preview** and notice that the page is blank
 2. **Right-click** the preview → **Inspect** → Open **Console tab**
 3. Observe the red TypeError in browser console
 4. Click the error to jump to the source line

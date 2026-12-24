@@ -456,13 +456,11 @@ export const getNextArcFirstBattle = (
   const currentArc = getArc(current.arcId);
   if (!currentArc) return null;
 
-  const trackArcs = getArcsByTrack(current.trackId);
-  const nextArc = trackArcs.find((arc) => arc.order === currentArc.order + 1);
-  if (!nextArc) return null;
-
-  const firstBattle = battleRegistry.find(
-    (b) => b.arcId === nextArc.id && b.order === 1
-  );
+  // Arcs without battles yet are skipped
+  const firstBattle = getArcsByTrack(current.trackId)
+    .filter((arc) => arc.order > currentArc.order)
+    .map((arc) => battleRegistry.find((b) => b.arcId === arc.id && b.order === 1))
+    .find((battle) => battle !== undefined);
   return firstBattle ? { id: firstBattle.id, arcId: firstBattle.arcId } : null;
 };
 

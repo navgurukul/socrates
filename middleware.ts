@@ -4,8 +4,10 @@ import { getSessionCookie } from "better-auth/cookies";
 // Lightweight optimistic auth gate. Better Auth manages session lifecycle and
 // refresh on its own (via /api/auth/*), so middleware only does a fast cookie
 // presence check to keep unauthenticated users out of protected sections.
+// /versus is open: it explains the modes and asks to sign in, and each room
+// checks its own players.
 // Authoritative checks still happen server-side via getCurrentUser().
-const PROTECTED_PREFIXES = ["/profile", "/versus", "/leaderboard"];
+const PROTECTED_PREFIXES = ["/profile", "/leaderboard"];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

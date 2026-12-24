@@ -191,13 +191,12 @@ export default function PostList() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('https://jsonplaceholder.typicode.com/postssss')  // Wrong URL (404)
+    fetch('https://jsonplaceholder.typicode.com/postssss')
       .then(res => res.json())
       .then(data => {
         setPosts(data);
         setLoading(false);
       });
-    // Missing .catch() - errors are silent!
   }, []);
 
   if (loading) {
@@ -240,6 +239,21 @@ test('displays error message when fetch fails', async () => {
   render(<PostList />);
 
   // Should show error message instead of infinite loading
+  await waitFor(() => {
+    expect(screen.getByText(/error/i)).toBeDefined();
+  });
+});
+
+test('displays error message when the server answers with an error status', async () => {
+  // fetch() does not reject on a 404: the response just has ok set to false
+  (global.fetch as any).mockResolvedValueOnce({
+    ok: false,
+    status: 404,
+    json: async () => ({}),
+  });
+
+  render(<PostList />);
+
   await waitFor(() => {
     expect(screen.getByText(/error/i)).toBeDefined();
   });

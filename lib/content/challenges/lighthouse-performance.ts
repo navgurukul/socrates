@@ -184,7 +184,6 @@ export default function ImageGallery() {
             src={src} 
             alt={\`Gallery image \${idx + 1}\`}
             className="gallery-img"
-            // Missing: width, height, loading="lazy"
           />
         ))}
       </div>

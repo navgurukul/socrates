@@ -46,6 +46,36 @@ const dailyBattleRegistry: DailyChallengeEntry[] = [
     loader: () =>
       import("./daily/daily-shopping-cart").then((m) => m.dailyShoppingCart),
   },
+  {
+    id: "daily-last-page-missing",
+    order: 5,
+    loader: () => import("./daily/daily-last-page-missing").then((m) => m.dailyLastPageMissing),
+  },
+  {
+    id: "daily-free-shipping-charged",
+    order: 6,
+    loader: () => import("./daily/daily-free-shipping-charged").then((m) => m.dailyFreeShippingCharged),
+  },
+  {
+    id: "daily-debounce-fires-all",
+    order: 7,
+    loader: () => import("./daily/daily-debounce-fires-all").then((m) => m.dailyDebounceFiresAll),
+  },
+  {
+    id: "daily-invite-month-off",
+    order: 8,
+    loader: () => import("./daily/daily-invite-month-off").then((m) => m.dailyInviteMonthOff),
+  },
+  {
+    id: "daily-word-count-spaces",
+    order: 9,
+    loader: () => import("./daily/daily-word-count-spaces").then((m) => m.dailyWordCountSpaces),
+  },
+  {
+    id: "daily-duplicate-emails",
+    order: 10,
+    loader: () => import("./daily/daily-duplicate-emails").then((m) => m.dailyDuplicateEmails),
+  },
 ];
 
 const dailyBattleCache = new Map<string, Challenge>();

@@ -98,10 +98,16 @@ Challenges are defined in `lib/content/challenges/`. Each challenge includes:
 
 See existing challenges for examples. `lib/content/scaffolds.ts` has short helpers for plain JavaScript and HTML/CSS battles.
 
-Check that every battle fails before the fix, and passes after it when `scripts/battle-solutions/solutions.json` has a solution:
+Every battle also needs hints and a takeaway in `lib/content/notes.ts`, and a fix in `scripts/battle-solutions/solutions.json`. New npm packages go in `lib/engine/packages.ts`, followed by `pnpm lock:battles`. This command checks all of that, and that each battle fails before the fix and passes after it:
 
 ```bash
 pnpm verify:battles
+```
+
+New daily battles only appear once they are scheduled:
+
+```bash
+npx tsx scripts/seed-daily-schedule.ts seed 30
 ```
 
 ## Versus Modes

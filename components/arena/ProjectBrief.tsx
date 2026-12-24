@@ -4,13 +4,19 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DifficultyBadge } from "@/components/ui/difficulty-badge";
+import { getBattleNotes } from "@/lib/content/notes";
 import { Challenge } from "@/lib/content/types";
+import { BattleHints } from "./BattleHints";
 
 interface ProjectBriefProps {
   challenge: Challenge;
+  /** Hints are off during a match */
+  showHints: boolean;
 }
 
-export function ProjectBrief({ challenge }: ProjectBriefProps) {
+export function ProjectBrief({ challenge, showHints }: ProjectBriefProps) {
+  const hints = (showHints && getBattleNotes(challenge.id)?.hints) || [];
+
   return (
     <div className="flex flex-col h-full bg-zinc-900/50">
       {/* Header */}
@@ -35,6 +41,7 @@ export function ProjectBrief({ challenge }: ProjectBriefProps) {
                 {challenge.description}
               </ReactMarkdown>
             </div>
+            {hints.length > 0 && <BattleHints hints={hints} />}
           </div>
         </ScrollArea>
       </div>

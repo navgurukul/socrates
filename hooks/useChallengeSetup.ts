@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
-import { WebContainer, WebContainerProcess } from "@webcontainer/api";
+import { useCallback, useRef } from "react";
+import { WebContainer } from "@webcontainer/api";
 import { Terminal } from "xterm";
 import { Challenge, hasDevServer } from "@/lib/content/types";
 import { createLogger } from "@/lib/logger";
-import { CONTAINER } from "@/lib/config/constants";
+import { ensurePackages, packagesIn } from "@/lib/engine/packages";
 
 const logger = createLogger("System");
 
@@ -46,22 +46,6 @@ function buildMountTree(
   return tree;
 }
 
-/** Records which dependencies the current node_modules was installed for. */
-const DEPS_MARKER = "node_modules/.socrates-deps";
-
-function dependencyFingerprint(packageJson: string): string {
-  try {
-    const { dependencies = {}, devDependencies = {} } = JSON.parse(packageJson);
-    return JSON.stringify(
-      Object.entries({ ...dependencies, ...devDependencies }).sort(([a], [b]) =>
-        a.localeCompare(b)
-      )
-    );
-  } catch {
-    return packageJson;
-  }
-}
-
 /**
  * Hook for managing challenge setup and file system preparation
  * Responsibilities:
@@ -76,8 +60,6 @@ export function useChallengeSetup(
   // Track current challenge ID to prevent redundant setup in Strict Mode
   const currentChallengeRef = useRef<string | null>(null);
   const shouldStartServerRef = useRef<boolean>(false);
-  // In-flight npm install process, so it can be killed on unmount.
-  const installProcessRef = useRef<WebContainerProcess | null>(null);
 
   const setupQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -118,61 +100,37 @@ export function useChallengeSetup(
       // Clear terminal for fresh start
       terminal.clear();
 
-      // 1. Clean up old challenge files before mounting new ones
-      log("\x1b[33m[System] Mounting file system...\x1b[0m");
-      await cleanupChallenge();
+      // 1. Install packages. This writes its own package.json, so it has to
+      //    happen before the battle's files are mounted.
+      log("\x1b[33m[System] Preparing packages...\x1b[0m");
+      try {
+        await ensurePackages(
+          instance,
+          packagesIn(challenge.files["package.json"].file.contents),
+          (data) => {
+            try {
+              terminal.write(data);
+            } catch {
+              // terminal may have been disposed on unmount
+            }
+          }
+        );
+      } catch (error) {
+        currentChallengeRef.current = null;
+        log(
+          "\r\n\x1b[31m[System] Couldn't install packages. Check your connection and reload the page.\x1b[0m"
+        );
+        throw error;
+      }
 
-      // 2. Mount new challenge files
+      // 2. Replace the previous battle's files with this one's
+      log("\x1b[33m[System] Mounting files...\x1b[0m");
+      await cleanupChallenge();
       const flatFiles: Record<string, { file: { contents: string } }> = {};
       Object.entries(challenge.files).forEach(([name, data]) => {
         flatFiles[name] = { file: { contents: data.file.contents } };
       });
-      const mountTree = buildMountTree(flatFiles);
-      await instance.mount(mountTree);
-
-      // 3. Reuse node_modules only if it was installed for these exact deps.
-      //    Battles don't all declare the same packages.
-      const packageJson = challenge.files["package.json"]?.file?.contents || "";
-      const wantedDeps = dependencyFingerprint(packageJson);
-      let installedDeps: string | null = null;
-      try {
-        installedDeps = await instance.fs.readFile(DEPS_MARKER, "utf-8");
-      } catch {
-        // Nothing installed yet
-      }
-      const needsInstall = installedDeps !== wantedDeps;
-
-      if (needsInstall) {
-        log("\x1b[33m[System] Installing dependencies...\x1b[0m");
-
-        const installProcess = await instance.spawn(
-          "npm",
-          CONTAINER.NPM_INSTALL_FLAGS as unknown as string[]
-        );
-        installProcessRef.current = installProcess;
-
-        installProcess.output.pipeTo(
-          new WritableStream({
-            write(d) {
-              try {
-                terminal.write(d);
-              } catch {
-                // terminal may have been disposed on unmount — ignore
-              }
-            },
-          })
-        );
-        const exitCode = await installProcess.exit;
-        installProcessRef.current = null;
-
-        if (exitCode !== 0) {
-          log("\r\n\x1b[31m[System] Dependency installation failed.\x1b[0m");
-          return false;
-        }
-        await instance.fs.writeFile(DEPS_MARKER, wantedDeps);
-      } else {
-        log("\x1b[32m[System] Environment cached. Skipping install.\x1b[0m");
-      }
+      await instance.mount(buildMountTree(flatFiles));
 
       log("\r\n\x1b[32m[System] Ready to code.\x1b[0m");
 
@@ -183,8 +141,7 @@ export function useChallengeSetup(
     [instance, terminal, log, cleanupChallenge]
   );
 
-  // Setups run one at a time: switching battles mid-install must not start a
-  // second install in the same node_modules.
+  // Setups run one at a time, so switching battles quickly can't mix files.
   const setupChallenge = useCallback(
     (challenge: Challenge): Promise<boolean> => {
       const next = setupQueueRef.current.then(() => runSetup(challenge));
@@ -193,18 +150,6 @@ export function useChallengeSetup(
     },
     [runSetup]
   );
-
-  // Kill an in-flight install on unmount so it doesn't keep running detached.
-  useEffect(() => {
-    return () => {
-      try {
-        installProcessRef.current?.kill();
-      } catch {
-        // already exited
-      }
-      installProcessRef.current = null;
-    };
-  }, []);
 
   return {
     setupChallenge,

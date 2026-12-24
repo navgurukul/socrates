@@ -32,17 +32,6 @@ export const LAYOUT = {
   BOTTOM_PANEL_MIN_SIZE: 20,
 } as const;
 
-// WebContainer Configuration
-export const CONTAINER = {
-  NPM_INSTALL_FLAGS: [
-    "install",
-    "--prefer-offline",
-    "--no-audit",
-    "--no-fund",
-    "--progress",
-  ],
-} as const;
-
 // UI Identifiers
 export const TABS = {
   CONSOLE: "console",

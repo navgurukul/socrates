@@ -54,7 +54,7 @@ export const galleryFilterLogicBattle: Battle = {
       "readOnly": true,
       "hidden": true,
       "file": {
-        "contents": "import React from 'react'\nimport ReactDOM from 'react-dom/client'\nimport ProductGallery from './ProductGallery.tsx'\nimport './index.css'\n\nReactDOM.createRoot(document.getElementById('root')!).render(\n  <React.StrictMode>\n    <ProductGallery />\n  </React.StrictMode>,\n)"
+        "contents": "import React from 'react'\nimport ReactDOM from 'react-dom/client'\nimport ProductGallery from './ProductGallery.tsx'\nimport './index.css'\n\nconst products = [\n  { id: '1', name: 'Laptop', category: 'Electronics' },\n  { id: '2', name: 'Mouse', category: 'Electronics' },\n  { id: '3', name: 'The Great Gatsby', category: 'Books' },\n  { id: '4', name: 'T-Shirt', category: 'Apparel' },\n]\n\nReactDOM.createRoot(document.getElementById('root')!).render(\n  <React.StrictMode>\n    <ProductGallery products={products} />\n  </React.StrictMode>,\n)"
       }
     },
     "src/index.css": {

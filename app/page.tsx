@@ -3,11 +3,8 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { getAllChallenges } from "@/lib/content/registry";
-import { Challenge } from "@/lib/content/types";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, X } from "lucide-react";
-import { useUserStore } from "@/lib/store/userStore";
 import { AuthButton } from "@/components/auth/AuthButton";
 import { DailyBattleCarousel } from "@/components/daily/DailyBattleCarousel";
 import { PageContainer } from "@/components/common";
@@ -48,18 +45,6 @@ function AuthErrorBanner() {
 }
 
 export default function Dashboard() {
-  const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    getAllChallenges().then((data) => {
-      setChallenges(data);
-      setIsLoading(false);
-    });
-  }, []);
-  // Safe access to store in case it's not fully set up yet
-  const solvedIds = useUserStore((state) => state.solvedChallengeIds) || [];
-
   return (
     <PageContainer withScrollArea>
       {/* Auth Error Banner - wrapped in Suspense for useSearchParams */}
@@ -76,14 +61,17 @@ export default function Dashboard() {
           Bug Battle <span className="text-emerald-400">Arena</span>
         </h1>
         <p className="text-zinc-400 text-lg max-w-2xl mx-auto">
-          Master frontend debugging by fixing real-world broken projects.
+          Learn React, HTML, CSS, JavaScript, machine learning and security
           <br />
-          Simulated environment. Real skills.
+          by fixing broken code. Alone, or against others.
         </p>
         {/* Link to Tracks Page */}
         <div className="flex justify-center gap-4 pt-4">
           <Link href="/tracks">
             <Button>Browse Learning Tracks</Button>
+          </Link>
+          <Link href="/versus">
+            <Button variant="secondary">Play Versus</Button>
           </Link>
         </div>
       </div>

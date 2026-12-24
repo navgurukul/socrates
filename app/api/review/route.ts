@@ -33,7 +33,9 @@ export async function POST(req: Request) {
     // Filter for relevant source files to save tokens/noise
     const codeContext = Object.entries(code as Record<string, string>)
       .filter(
-        ([path]) => path.startsWith("src/") && !path.endsWith(".test.tsx")
+        ([path]) =>
+          (path.startsWith("src/") || path === "index.html") &&
+          !/\.test\.[jt]sx?$/.test(path)
       )
       .map(([path, content]) => `File: ${path}\n${content}`)
       .join("\n\n");

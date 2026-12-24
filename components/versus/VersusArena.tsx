@@ -56,18 +56,22 @@ export function VersusArena({ state, notify, refresh }: VersusArenaProps) {
       ? selectedId
       : challengePool.find(isOpen) ?? null;
 
-  const handleSolved = useCallback(async () => {
-    if (!currentId) return;
-    const result = await submitChallengeResult(roomId, currentId);
-    setError("error" in result ? result.error : null);
-    notify();
-  }, [roomId, currentId, notify]);
+  const send = useCallback(
+    async (action: () => Promise<{ success: true } | { error: string }>) => {
+      try {
+        const result = await action();
+        setError("error" in result ? result.error : null);
+      } catch {
+        setError("Connection problem. Press Run again to resend your result.");
+      }
+      notify();
+    },
+    [notify]
+  );
 
-  const handleSubmitMatch = async () => {
-    const result = await submitMatch(roomId);
-    setError("error" in result ? result.error : null);
-    notify();
-  };
+  const handleSolved = useCallback(() => {
+    if (currentId) send(() => submitChallengeResult(roomId, currentId));
+  }, [roomId, currentId, send]);
 
   const isPlaying = me.status === "playing" && currentId !== null;
 
@@ -77,7 +81,9 @@ export function VersusArena({ state, notify, refresh }: VersusArenaProps) {
         remainingSeconds={seconds}
         solvedCount={me.solvedIds.length}
         totalBattles={challengePool.length}
-        onEarlySubmit={isPlaying ? handleSubmitMatch : undefined}
+        onEarlySubmit={
+          isPlaying ? () => send(() => submitMatch(roomId)) : undefined
+        }
       />
       {error && (
         <p role="alert" className="px-4 py-2 text-sm text-red-400 bg-red-950/30">
@@ -106,7 +112,7 @@ export function VersusArena({ state, notify, refresh }: VersusArenaProps) {
               onVersusComplete={handleSolved}
             >
               <div className="h-full [&>main]:h-full">
-                <BattleArenaContent showBack={false} />
+                <BattleArenaContent />
               </div>
             </BattleProvider>
           ) : (

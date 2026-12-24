@@ -6,6 +6,7 @@ import { BattleHeader } from "./BattleHeader";
 import { SidebarPanel } from "./SidebarPanel";
 import { EditorPanel } from "./EditorPanel";
 import { PreviewPanel } from "./PreviewPanel";
+import { SuccessDialog } from "./SuccessDialog";
 import { BottomTabsPanel } from "./BottomTabsPanel";
 import {
   ResizablePanelGroup,
@@ -23,7 +24,7 @@ import { ErrorToast } from "@/components/ui/error-toast";
  * Battle Arena Content - Main arena UI
  * Consumes BattleContext for all state and actions
  */
-export function BattleArenaContent({ showBack = true }: { showBack?: boolean }) {
+export function BattleArenaContent() {
   const {
     challenge,
     fileContents,
@@ -47,6 +48,10 @@ export function BattleArenaContent({ showBack = true }: { showBack?: boolean }) 
     activeBottomTab,
     setActiveBottomTab,
     source,
+    resetCode,
+    isSuccessOpen,
+    closeSuccess,
+    isVersusMode,
   } = useBattle();
 
   // Build the tree structure efficiently
@@ -78,12 +83,19 @@ export function BattleArenaContent({ showBack = true }: { showBack?: boolean }) 
   return (
     <main className="flex h-screen flex-col bg-zinc-950 text-white">
       <ErrorToast />
+      <SuccessDialog
+        challengeId={challenge.id}
+        isDaily={source?.startsWith("daily") ?? false}
+        isOpen={isSuccessOpen}
+        onClose={closeSuccess}
+      />
       <BattleHeader
         challengeTitle={challenge.title}
         onRunTests={runTests}
         isRunning={isRunning}
         disabled={!isEnvReady || isRunning}
-        showBack={showBack}
+        onReset={resetCode}
+        showBack={!isVersusMode}
       />
 
       <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
@@ -94,6 +106,7 @@ export function BattleArenaContent({ showBack = true }: { showBack?: boolean }) 
         >
           <SidebarPanel
             challenge={challenge}
+            showHints={!isVersusMode}
             fileTree={fileTree}
             activeFile={activeFile}
             onSelectFile={setActiveFile}

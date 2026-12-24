@@ -21,6 +21,12 @@ import { useFileSystem } from "@/hooks/useFileSystem";
 import { useTypeBridge } from "@/hooks/useTypeBridge";
 import { useMonacoSync } from "@/hooks/useMonacoSync";
 import { useContainerSync } from "@/hooks/useContainerSync";
+import {
+  clearDraft,
+  loadDraft,
+  saveDraft,
+  startingCode,
+} from "@/lib/battleDrafts";
 import { useBattleStore } from "@/lib/store/battleStore";
 import { useEditorStore } from "@/lib/store/editorStore";
 import { useUserStore } from "@/lib/store/userStore";
@@ -75,6 +81,13 @@ export interface BattleContextValue {
 
   // Battle Actions
   runTests: () => Promise<void>;
+  /** Put every file back to how the battle started */
+  resetCode: () => void;
+
+  // Winning
+  isSuccessOpen: boolean;
+  closeSuccess: () => void;
+  isVersusMode: boolean;
   refreshPreview: () => void;
 
   // Battle State
@@ -119,7 +132,7 @@ export function BattleProvider({
   children,
   challengeId,
   source,
-  isVersusMode,
+  isVersusMode = false,
   onVersusComplete,
 }: BattleProviderProps) {
   // Local state
@@ -216,11 +229,17 @@ export function BattleProvider({
   // Sync file contents to WebContainer filesystem
   useContainerSync(instance, fileContents, isEnvReady);
 
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false);
+  // Battle the editor's contents belong to; null while switching
+  const loadedBattleRef = useRef<string | null>(null);
+
   // Reset stores when challengeId changes (battle switch)
   useEffect(() => {
     // Reset Zustand stores to ensure clean slate for new battle
     resetBattle();
     resetEditor();
+    setIsSuccessOpen(false);
+    loadedBattleRef.current = null;
 
     // And don't leave a finished battle behind for the next page
     return resetBattle;
@@ -263,11 +282,14 @@ export function BattleProvider({
   useEffect(() => {
     if (!challenge || challengeLoading) return;
 
-    const initialFiles: Record<string, string> = {};
-    Object.entries(challenge.files).forEach(([name, data]) => {
-      initialFiles[name] = data.file.contents;
-    });
-    setFileContents(initialFiles);
+    const initialFiles = startingCode(challenge.files);
+    // A match always starts fresh, so nobody brings a prepared solution
+    setFileContents(
+      isVersusMode
+        ? initialFiles
+        : { ...initialFiles, ...loadDraft(challenge.id, challenge.files) }
+    );
+    loadedBattleRef.current = challenge.id;
 
     // Open the file that needs fixing, not a locked config or test
     const paths = Object.keys(initialFiles);
@@ -277,7 +299,48 @@ export function BattleProvider({
         return !readOnly && !hidden;
       }) ?? paths[0];
     setActiveFile(firstFile);
-  }, [challenge, challengeLoading, setFileContents, setActiveFile]);
+  }, [
+    challenge,
+    challengeLoading,
+    isVersusMode,
+    setFileContents,
+    setActiveFile,
+  ]);
+
+  // Keep unfinished work in this browser
+  useEffect(() => {
+    if (isVersusMode || !challenge || status === "passed") return;
+    const timer = setTimeout(() => {
+      const isLoaded =
+        loadedBattleRef.current === challenge.id &&
+        Object.keys(fileContents).length > 0;
+      if (isLoaded) saveDraft(challenge.id, challenge.files, fileContents);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [challenge, fileContents, isVersusMode, status]);
+
+  const resetCode = useCallback(() => {
+    if (!challenge) return;
+    clearDraft(challenge.id);
+    const initialFiles = startingCode(challenge.files);
+    // Files the user added are gone from the editor, so remove them here too
+    for (const path of Object.keys(fileContents)) {
+      if (!(path in initialFiles)) {
+        instance?.fs.rm(path, { force: true }).catch(() => {});
+      }
+    }
+    setFileContents(initialFiles);
+    if (!(activeFile in initialFiles)) {
+      setActiveFile(Object.keys(initialFiles)[0]);
+    }
+  }, [
+    challenge,
+    fileContents,
+    activeFile,
+    instance,
+    setFileContents,
+    setActiveFile,
+  ]);
 
   // Track if we've already handled this "passed" session to avoid duplicate review fetches
   const hasHandledPassRef = useRef(false);
@@ -310,6 +373,8 @@ export function BattleProvider({
       completeTrace();
 
       markSolved(challengeId);
+      clearDraft(challengeId);
+      setIsSuccessOpen(true);
 
       // Fetch code review for AITutor (capture fileContents at time of pass)
       const passedCode = fileContents;
@@ -600,6 +665,10 @@ export function BattleProvider({
       // Battle Actions
       runTests,
       refreshPreview,
+      resetCode,
+      isSuccessOpen,
+      closeSuccess: () => setIsSuccessOpen(false),
+      isVersusMode,
 
       // Battle State
       status,
@@ -638,6 +707,9 @@ export function BattleProvider({
       renameFile,
       runTests,
       refreshPreview,
+      resetCode,
+      isSuccessOpen,
+      isVersusMode,
       status,
       testOutput,
       reviewData,

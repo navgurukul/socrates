@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/auth/get-user";
 import { getAllBattlesMeta } from "@/lib/content/registry";
-import { eq, and, sql, desc, gte } from "drizzle-orm";
+import { eq, and, sql, desc, gte, inArray } from "drizzle-orm";
 
 // ============================================
 // TYPE DEFINITIONS
@@ -164,7 +164,7 @@ async function getActivityData(
 
     return results.map((r) => ({
       date: r.date,
-      battleCount: r.battleCount,
+      battleCount: Number(r.battleCount),
     }));
   } catch (error) {
     console.error("Error fetching activity data:", error);
@@ -181,6 +181,8 @@ async function getBattleStats(userId: string): Promise<{
   completionRate: number;
 }> {
   try {
+    const trackBattleIds = getAllBattlesMeta().map((b) => b.id);
+
     // Count completed battles
     const completedResult = await db
       .select({
@@ -188,14 +190,19 @@ async function getBattleStats(userId: string): Promise<{
       })
       .from(progress)
       .where(
-        and(eq(progress.userId, userId), eq(progress.status, "completed"))
+        and(
+          eq(progress.userId, userId),
+          eq(progress.status, "completed"),
+          // Daily battles aren't part of the total below
+          inArray(progress.challengeId, trackBattleIds)
+        )
       );
 
-    const completedBattles = completedResult[0]?.count || 0;
+    const completedBattles = Number(completedResult[0]?.count ?? 0);
 
     // Total available battles comes from the content registry, not the count of
     // completed ones (which made completionRate always 100%).
-    const totalBattles = getAllBattlesMeta().length;
+    const totalBattles = trackBattleIds.length;
 
     const completionRate =
       totalBattles > 0

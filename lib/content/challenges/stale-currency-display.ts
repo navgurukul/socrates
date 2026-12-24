@@ -54,7 +54,7 @@ export const staleCurrencyDisplayBattle: Battle = {
       "readOnly": true,
       "hidden": true,
       "file": {
-        "contents": "import React from 'react'\nimport ReactDOM from 'react-dom/client'\nimport PriceFormatter from './PriceFormatter.tsx'\nimport './index.css'\n\nReactDOM.createRoot(document.getElementById('root')!).render(\n  <React.StrictMode>\n    <PriceFormatter />\n  </React.StrictMode>,\n)"
+        "contents": "import React from 'react'\nimport ReactDOM from 'react-dom/client'\nimport PriceFormatter from './PriceFormatter.tsx'\nimport './index.css'\n\nReactDOM.createRoot(document.getElementById('root')!).render(\n  <React.StrictMode>\n    <PriceFormatter value={100} currency=\"EUR\" />\n  </React.StrictMode>,\n)"
       }
     },
     "src/index.css": {
@@ -66,7 +66,7 @@ export const staleCurrencyDisplayBattle: Battle = {
     },
     "src/PriceFormatter.tsx": {
       "file": {
-        "contents": "import React, { useState } from 'react';\n\ninterface PriceFormatterProps {\n  value: number;\n  currency: string; // e.g., \"USD\", \"EUR\"\n}\n\nconst PriceFormatter: React.FC<PriceFormatterProps> = ({ value, currency }) => {\n  // The `currency` value captured here is from the initial render.\n  const [formattedPrice] = useState(() => {\n    // Hardcoding locale 'en-US' for consistency.\n    return new Intl.NumberFormat('en-US', {\n      style: 'currency',\n      currency: currency,\n    }).format(value);\n  });\n\n  return (\n    <div data-testid=\"price-display\">\n      {formattedPrice}\n    </div>\n  );\n};\n\nexport default PriceFormatter;\n"
+        "contents": "import React, { useState } from 'react';\n\ninterface PriceFormatterProps {\n  value: number;\n  currency: string; // e.g., \"USD\", \"EUR\"\n}\n\nconst PriceFormatter: React.FC<PriceFormatterProps> = ({ value, currency }) => {\n  const [formattedPrice] = useState(() => {\n    // Hardcoding locale 'en-US' for consistency.\n    return new Intl.NumberFormat('en-US', {\n      style: 'currency',\n      currency: currency,\n    }).format(value);\n  });\n\n  return (\n    <div data-testid=\"price-display\">\n      {formattedPrice}\n    </div>\n  );\n};\n\nexport default PriceFormatter;\n"
       }
     },
     "src/PriceFormatter.test.tsx": {
