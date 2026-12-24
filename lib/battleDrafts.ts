@@ -17,6 +17,24 @@ export function startingCode(
   );
 }
 
+/** Files the learner may not change: tests and configuration. */
+export function lockedCode(
+  files: Record<string, FileNode>
+): Record<string, string> {
+  return startingCode(
+    Object.fromEntries(Object.entries(files).filter(([, f]) => f.readOnly))
+  );
+}
+
+/** The file to open first: the one that needs fixing. */
+export function firstEditableFile(files: Record<string, FileNode>): string {
+  const paths = Object.keys(files);
+  return (
+    paths.find((path) => !files[path].readOnly && !files[path].hidden) ??
+    paths[0]
+  );
+}
+
 export function loadDraft(
   battleId: string,
   files: Record<string, FileNode>

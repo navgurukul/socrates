@@ -13,6 +13,7 @@ import {
   Trash2,
   Pencil,
   FilePlus,
+  Lock,
 } from "lucide-react";
 import { TreeNode } from "@/lib/fileUtils";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -42,6 +43,7 @@ const getFileIcon = (filename: string) => {
 
 interface FileTreeNodeProps {
   node: TreeNode;
+  lockedPaths: string[];
   level: number;
   activeFile: string;
   onSelect: (path: string) => void;
@@ -54,6 +56,7 @@ interface FileTreeNodeProps {
 
 const FileTreeNode = memo(function FileTreeNode({
   node,
+  lockedPaths,
   level,
   activeFile,
   onSelect,
@@ -64,6 +67,10 @@ const FileTreeNode = memo(function FileTreeNode({
     return node.type === "folder" && activeFile.startsWith(node.path + "/");
   });
   const isSelected = node.path === activeFile;
+  // A folder can't be moved or deleted while it holds a locked file
+  const isLocked = lockedPaths.some(
+    (path) => path === node.path || path.startsWith(node.path + "/")
+  );
 
   // Auto-expand folder when active file is within its subtree
   useEffect(() => {
@@ -114,6 +121,12 @@ const FileTreeNode = memo(function FileTreeNode({
             )}
 
             <span>{node.name}</span>
+            {isLocked && node.type === "file" && (
+              <Lock
+                className="w-3 h-3 ml-auto text-zinc-600"
+                aria-label="Read-only"
+              />
+            )}
           </div>
         </ContextMenuTrigger>
 
@@ -126,12 +139,14 @@ const FileTreeNode = memo(function FileTreeNode({
             </ContextMenuItem>
           )}
           <ContextMenuItem
+            disabled={isLocked}
             onClick={() => onAction("rename", node.path, node.type)}
           >
             <Pencil className="mr-2 h-3.5 w-3.5" /> Rename
           </ContextMenuItem>
           <ContextMenuSeparator className="bg-zinc-800" />
           <ContextMenuItem
+            disabled={isLocked}
             onClick={() => onAction("delete", node.path, node.type)}
             className="text-red-400 focus:text-red-300 focus:bg-red-900/20"
           >
@@ -146,6 +161,7 @@ const FileTreeNode = memo(function FileTreeNode({
             <FileTreeNode
               key={child.path}
               node={child}
+              lockedPaths={lockedPaths}
               level={level + 1}
               activeFile={activeFile}
               onSelect={onSelect}
@@ -164,6 +180,7 @@ const FileTreeNode = memo(function FileTreeNode({
 
 interface FileTreeProps {
   tree: TreeNode[];
+  lockedPaths: string[];
   activeFile: string;
   onSelect: (path: string) => void;
   // New props for handling actions
@@ -174,6 +191,7 @@ interface FileTreeProps {
 
 export function FileTree({
   tree,
+  lockedPaths,
   activeFile,
   onSelect,
   onCreateFile,
@@ -250,6 +268,7 @@ export function FileTree({
             <FileTreeNode
               key={node.path}
               node={node}
+              lockedPaths={lockedPaths}
               level={0}
               activeFile={activeFile}
               onSelect={onSelect}

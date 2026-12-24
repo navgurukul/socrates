@@ -82,7 +82,7 @@ async function getUserLocalDate(
  */
 function getYesterday(dateStr: string): string {
   const date = new Date(dateStr);
-  date.setDate(date.getDate() - 1);
+  date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().split("T")[0];
 }
 
@@ -363,7 +363,7 @@ export async function getDailyBattlesForCarousel(
   // Add past dates
   for (let i = pastDays; i > 0; i--) {
     const date = new Date(today);
-    date.setDate(date.getDate() - i);
+    date.setUTCDate(date.getUTCDate() - i);
     dates.push(date.toISOString().split("T")[0]);
   }
 
@@ -373,7 +373,7 @@ export async function getDailyBattlesForCarousel(
   // Add future dates
   for (let i = 1; i <= futureDays; i++) {
     const date = new Date(today);
-    date.setDate(date.getDate() + i);
+    date.setUTCDate(date.getUTCDate() + i);
     dates.push(date.toISOString().split("T")[0]);
   }
 
@@ -422,9 +422,9 @@ export async function getDailyBattlesForCarousel(
         let dateLabel: string;
         const dateObj = new Date(date);
         const month = dateObj
-          .toLocaleString("en-US", { month: "short" })
+          .toLocaleString("en-US", { month: "short", timeZone: "UTC" })
           .toUpperCase();
-        const day = dateObj.getDate();
+        const day = dateObj.getUTCDate();
 
         if (date === todayDate) {
           dateLabel = `${month} ${day} (TODAY)`;

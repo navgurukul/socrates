@@ -12,6 +12,7 @@ interface SidebarPanelProps {
   challenge: Challenge;
   showHints: boolean;
   fileTree: TreeNode[];
+  lockedPaths: string[];
   activeFile: string;
   onSelectFile: (path: string) => void;
   onCreateFile: (path: string) => void;
@@ -23,6 +24,7 @@ export const SidebarPanel = memo(function SidebarPanel({
   challenge,
   showHints,
   fileTree,
+  lockedPaths,
   activeFile,
   onSelectFile,
   onCreateFile,
@@ -70,6 +72,7 @@ export const SidebarPanel = memo(function SidebarPanel({
       >
         <FileTree
           tree={fileTree}
+          lockedPaths={lockedPaths}
           activeFile={activeFile}
           onSelect={onSelectFile}
           onCreateFile={onCreateFile}

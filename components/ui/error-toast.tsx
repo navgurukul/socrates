@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { AlertCircle, X, RefreshCw } from "lucide-react";
+import { AlertCircle, X } from "lucide-react";
 import { useErrorStore } from "@/lib/store/errorStore";
-import { Button } from "./button";
 
 /**
  * Error Toast Component
@@ -14,7 +13,6 @@ export function ErrorToast() {
     type,
     message,
     details,
-    fileOperationError,
     clearError,
   } = useErrorStore();
 
@@ -29,12 +27,6 @@ export function ErrorToast() {
   }, [type, clearError]);
 
   if (!type) return null;
-
-  const handleRetry = () => {
-    // TODO: Implement retry logic - would need to pass the operation callback
-    // For now, just clear the error
-    clearError();
-  };
 
   return (
     <div className="fixed bottom-4 right-4 z-50 max-w-md">
@@ -89,28 +81,6 @@ export function ErrorToast() {
                   {details}
                 </pre>
               </details>
-            )}
-
-            {fileOperationError && fileOperationError.canRetry && (
-              <div className="flex gap-2 pt-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleRetry}
-                  className="h-7 gap-1 text-xs border-white/20 hover:bg-white/10"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  Retry
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={clearError}
-                  className="h-7 text-xs hover:bg-white/10"
-                >
-                  Dismiss
-                </Button>
-              </div>
             )}
           </div>
         </div>

@@ -29,7 +29,8 @@ export function useShell(
   const { setupChallenge: setupChallengeImpl } = useChallengeSetup(instance, terminal);
   const { runTests: runTestsImpl } = useTestRunner(instance, terminal);
   const { 
-    startServer, 
+    startServer,
+    stopServer,
     previewUrl, 
     iframeKey, 
     refreshPreview 
@@ -45,15 +46,21 @@ export function useShell(
       // Auto-start server if it's a web challenge
       if (shouldStartServer) {
         startServer();
+      } else {
+        // Don't leave the previous battle's page in the preview
+        stopServer();
       }
     },
-    [setupChallengeImpl, startServer, setStatus]
+    [setupChallengeImpl, startServer, stopServer, setStatus]
   );
 
   const runTests = useCallback(
-    async (fileContents: Record<string, string>) => {
+    async (
+      fileContents: Record<string, string>,
+      lockedFiles: Record<string, string>
+    ) => {
       // Delegate to useTestRunner
-      await runTestsImpl(fileContents);
+      await runTestsImpl(fileContents, lockedFiles);
     },
     [runTestsImpl]
   );

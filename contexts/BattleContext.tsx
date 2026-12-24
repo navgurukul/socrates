@@ -23,7 +23,9 @@ import { useMonacoSync } from "@/hooks/useMonacoSync";
 import { useContainerSync } from "@/hooks/useContainerSync";
 import {
   clearDraft,
+  firstEditableFile,
   loadDraft,
+  lockedCode,
   saveDraft,
   startingCode,
 } from "@/lib/battleDrafts";
@@ -42,7 +44,6 @@ export interface FileOperationResult {
   success: boolean;
   error?: {
     message: string;
-    canRetry: boolean;
     operation: "create" | "delete" | "rename";
     path: string;
   };
@@ -291,14 +292,7 @@ export function BattleProvider({
     );
     loadedBattleRef.current = challenge.id;
 
-    // Open the file that needs fixing, not a locked config or test
-    const paths = Object.keys(initialFiles);
-    const firstFile =
-      paths.find((path) => {
-        const { readOnly, hidden } = challenge.files[path];
-        return !readOnly && !hidden;
-      }) ?? paths[0];
-    setActiveFile(firstFile);
+    setActiveFile(firstEditableFile(challenge.files));
   }, [
     challenge,
     challengeLoading,
@@ -330,17 +324,27 @@ export function BattleProvider({
       }
     }
     setFileContents(initialFiles);
-    if (!(activeFile in initialFiles)) {
-      setActiveFile(Object.keys(initialFiles)[0]);
-    }
+    setActiveFile(firstEditableFile(challenge.files));
   }, [
     challenge,
     fileContents,
-    activeFile,
     instance,
     setFileContents,
     setActiveFile,
   ]);
+
+  // When the open file is deleted, move to another one the learner can see
+  useEffect(() => {
+    const paths = Object.keys(fileContents);
+    if (!challenge || !activeFile || paths.length === 0) return;
+    if (activeFile in fileContents) return;
+    const visible = paths.filter((path) => !challenge.files[path]?.hidden);
+    setActiveFile(
+      visible.find((path) => !challenge.files[path]?.readOnly) ??
+        visible[0] ??
+        paths[0]
+    );
+  }, [challenge, fileContents, activeFile, setActiveFile]);
 
   // Track if we've already handled this "passed" session to avoid duplicate review fetches
   const hasHandledPassRef = useRef(false);
@@ -373,7 +377,6 @@ export function BattleProvider({
       completeTrace();
 
       markSolved(challengeId);
-      clearDraft(challengeId);
       setIsSuccessOpen(true);
 
       // Fetch code review for AITutor (capture fileContents at time of pass)
@@ -393,7 +396,12 @@ export function BattleProvider({
 
       // Save to Cloud (fire-and-forget) with code that passed
       submitSuccess(challengeId, passedCode, attemptCount).then((res) => {
-        if (res.error) console.error("Cloud save failed:", res.error);
+        if (res.error) {
+          // The draft stays, so signing in and pressing Run saves this win
+          console.error("Cloud save failed:", res.error);
+        } else {
+          clearDraft(challengeId);
+        }
       });
 
       // 🔥 Daily Battle: Mark completion and update streak
@@ -602,9 +610,10 @@ export function BattleProvider({
       type: "test_run",
       timestamp: Date.now(),
     });
-    await runTestsImpl(fileContents);
+    await runTestsImpl(fileContents, lockedCode(challenge?.files ?? {}));
   }, [
     runTestsImpl,
+    challenge,
     fileContents,
     incrementAttempts,
     addEvent,

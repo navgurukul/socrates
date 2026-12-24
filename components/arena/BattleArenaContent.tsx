@@ -13,6 +13,7 @@ import {
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
+import { lockedCode } from "@/lib/battleDrafts";
 import { buildFileTree } from "@/lib/fileUtils";
 import { getLanguageFromFilename } from "@/lib/utils";
 import { useBattle } from "@/hooks/useBattle";
@@ -56,8 +57,16 @@ export function BattleArenaContent() {
 
   // Build the tree structure efficiently
   const fileTree = useMemo(() => {
-    return buildFileTree(Object.keys(fileContents));
-  }, [fileContents]);
+    // Boilerplate marked hidden stays out of the way
+    return buildFileTree(
+      Object.keys(fileContents).filter((path) => !challenge?.files[path]?.hidden)
+    );
+  }, [fileContents, challenge]);
+
+  const lockedPaths = useMemo(
+    () => Object.keys(lockedCode(challenge?.files ?? {})),
+    [challenge]
+  );
 
   // Handle user typing
   const handleCodeChange = useCallback(
@@ -108,6 +117,7 @@ export function BattleArenaContent() {
             challenge={challenge}
             showHints={!isVersusMode}
             fileTree={fileTree}
+            lockedPaths={lockedPaths}
             activeFile={activeFile}
             onSelectFile={setActiveFile}
             onCreateFile={createFile}

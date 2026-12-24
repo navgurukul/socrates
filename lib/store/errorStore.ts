@@ -9,7 +9,6 @@ export interface FileOperationError {
   operation: "create" | "delete" | "rename";
   path: string;
   error: Error;
-  canRetry: boolean;
   timestamp: number;
 }
 
@@ -27,8 +26,7 @@ interface ErrorStore extends ErrorState {
   setFileOperationError: (
     operation: "create" | "delete" | "rename",
     path: string,
-    error: Error,
-    canRetry?: boolean
+    error: Error
   ) => void;
   clearError: () => void;
   addErrorHistory: (message: string) => void;
@@ -59,18 +57,16 @@ export const useErrorStore = create<ErrorStore>((set) => ({
     }));
   },
 
-  setFileOperationError: (operation, path, error, canRetry = true) => {
+  setFileOperationError: (operation, path, error) => {
     const message = `Failed to ${operation} ${path}: ${error.message}`;
     set((state) => ({
       type: "error",
       message,
-      details: error.stack,
       timestamp: Date.now(),
       fileOperationError: {
         operation,
         path,
         error,
-        canRetry,
         timestamp: Date.now(),
       },
       errorHistory: [

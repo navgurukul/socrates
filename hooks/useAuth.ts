@@ -19,17 +19,23 @@ interface UseAuthReturn {
 
 export function useAuth(): UseAuthReturn {
   const { data: session, isPending } = useSession();
-  const user = (session?.user as AuthUser | undefined) ?? null;
+  // The server only accepts verified emails, so don't show others as signed in
+  const user: AuthUser | null = session?.user.emailVerified
+    ? { ...session.user, image: session.user.image ?? null }
+    : null;
 
   const signOut = useCallback(async () => {
     await baSignOut();
+    // Pages rendered on the server still show the old account
+    window.location.href = "/";
   }, []);
 
   const signInWithGithub = useCallback(async () => {
-    // Better Auth redirects the browser to GitHub, then back to callbackURL.
+    // Better Auth redirects the browser to GitHub, then back here.
     await signIn.social({
       provider: "github",
-      callbackURL: "/",
+      // Come back to the battle or room they were on
+      callbackURL: window.location.pathname + window.location.search,
       errorCallbackURL: "/",
     });
   }, []);

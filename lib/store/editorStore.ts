@@ -30,9 +30,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   setFileContents: (contents) => set({ fileContents: contents }),
 
   updateFile: (path, content) =>
-    set((state) => ({
-      fileContents: { ...state.fileContents, [path]: content },
-    })),
+    set((state) =>
+      // A late edit must not bring back a file that was just deleted
+      path in state.fileContents
+        ? { fileContents: { ...state.fileContents, [path]: content } }
+        : state
+    ),
 
   createFile: (path) => {
     const { fileContents } = get();

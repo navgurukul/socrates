@@ -48,7 +48,7 @@ export const PreviewPanel = memo(function PreviewPanel({
         </TooltipProvider>
       </div>
 
-      {previewUrl ? (
+      {hasPreview && previewUrl ? (
         <iframe
           key={iframeKey}
           src={previewUrl}

@@ -11,7 +11,7 @@ import { PageContainer } from "@/components/common";
 
 // Links can put anything in the URL, so only show messages from this list
 const AUTH_ERRORS: Record<string, string> = {
-  sign_in_required: "Please sign in to see your profile.",
+  sign_in_required: "Please sign in to see that page.",
   unable_to_create_user:
     "Verify your email address on GitHub, then sign in again.",
   access_denied: "Sign-in was cancelled.",

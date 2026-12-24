@@ -11,9 +11,6 @@ export function AuthButton() {
 
   if (loading) {
     return (
-      // <Button disabled className="gap-2 bg-zinc-800 text-zinc-400">
-      //   Loading...
-      // </Button>
       <Button variant="link">
         <Spinner className="w-4 h-4 text-emerald-300" />
       </Button>
@@ -23,23 +20,37 @@ export function AuthButton() {
   if (user) {
     return (
       <div className="flex items-center gap-2">
-        <Link href="/versus">
-          <Button variant="link" className="text-zinc-400 hover:text-zinc-50">
+        <Button
+          asChild
+          variant="link"
+          className="text-zinc-400 hover:text-zinc-50"
+        >
+          <Link href="/versus" aria-label="Versus" title="Versus">
             <Swords className="w-4 h-4" />
-          </Button>
-        </Link>
-        <Link href="/leaderboard">
-          <Button variant="link" className="text-zinc-400 hover:text-zinc-50">
+          </Link>
+        </Button>
+        <Button
+          asChild
+          variant="link"
+          className="text-zinc-400 hover:text-zinc-50"
+        >
+          <Link href="/leaderboard" aria-label="Leaderboard" title="Leaderboard">
             <Trophy className="w-4 h-4" />
-          </Button>
-        </Link>
-        <Link href="/profile">
-          <Button variant="link" className="text-zinc-400 hover:text-zinc-50">
+          </Link>
+        </Button>
+        <Button
+          asChild
+          variant="link"
+          className="text-zinc-400 hover:text-zinc-50"
+        >
+          <Link href="/profile" aria-label="Profile" title="Profile">
             <User className="w-4 h-4" />
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <Button
           onClick={signOut}
+          aria-label="Sign out"
+          title="Sign out"
           variant="link"
           className="text-zinc-400 hover:text-red-400"
         >
@@ -55,8 +66,8 @@ export function AuthButton() {
       variant="link"
       className="text-emerald-300"
     >
-      {/* <Github className="w-4 h-4" /> */}
       <LogIn className="w-4 h-4" strokeWidth={2.5} />
+      Sign in with GitHub
     </Button>
   );
 }

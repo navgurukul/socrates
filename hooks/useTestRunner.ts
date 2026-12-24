@@ -33,7 +33,10 @@ export function useTestRunner(
   );
 
   const runTests = useCallback(
-    async (fileContents: Record<string, string>) => {
+    async (
+      fileContents: Record<string, string>,
+      lockedFiles: Record<string, string>
+    ) => {
       if (!instance || !terminal) {
         logger.error("Cannot run tests: instance or terminal not available");
         return;
@@ -45,17 +48,25 @@ export function useTestRunner(
       log("\r\n\x1b[34m[Test] Running validation...\x1b[0m\r\n");
 
       try {
+        // Locked files (tests, configs) always run as the battle ships them, and
+        // only those tests count. Otherwise deleting a test and adding an empty
+        // one would "solve" a battle.
+        const files = { ...fileContents, ...lockedFiles };
+        const locked = Object.keys(lockedFiles);
+        const tests = locked.filter((path) => /\.test\.[jt]sx?$/.test(path));
+        const config = locked.find((path) => /^vitest\.config\./.test(path));
+
         // 1. Sync file contents from Editor to Container with batched writes
         // Batch directory creation first
         await Promise.all(
-          Object.keys(fileContents).map((filename) =>
+          Object.keys(files).map((filename) =>
             ensureDirectory(instance.fs, filename)
           )
         );
 
         // Then batch file writes
         await Promise.all(
-          Object.entries(fileContents).map(([filename, content]) =>
+          Object.entries(files).map(([filename, content]) =>
             instance.fs.writeFile(filename, content)
           )
         );
@@ -63,6 +74,8 @@ export function useTestRunner(
         // 2. Run Tests
         const testProcess = await instance.spawn("./node_modules/.bin/vitest", [
           "run",
+          ...(config ? ["--config", config] : []),
+          ...tests,
         ]);
         activeProcessRef.current = testProcess;
 

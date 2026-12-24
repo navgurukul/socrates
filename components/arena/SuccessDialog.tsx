@@ -29,7 +29,7 @@ export function SuccessDialog({
   isOpen,
   onClose,
 }: SuccessDialogProps) {
-  const { user, loading } = useAuthContext();
+  const { user, loading, signInWithGithub } = useAuthContext();
   const lesson = getBattleNotes(challengeId)?.lesson;
   const nextId = isDaily ? null : getNextChallengeId(challengeId);
 
@@ -54,9 +54,16 @@ export function SuccessDialog({
         )}
 
         {!user && !loading && (
-          <p className="text-center text-sm text-amber-400">
-            Sign in from the home page to save your progress.
-          </p>
+          <div className="text-center text-sm text-zinc-400">
+            <Button
+              variant="link"
+              onClick={signInWithGithub}
+              className="text-amber-400"
+            >
+              Sign in with GitHub
+            </Button>
+            <p>Then press Run once more to save this win.</p>
+          </div>
         )}
 
         <DialogFooter className="sm:justify-center">
