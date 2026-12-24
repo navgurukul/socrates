@@ -1,15 +1,21 @@
-"use server";
+import "server-only";
 
 import { streamText } from "ai";
 import { db } from "@/lib/db";
 import { userMemories, embeddings } from "@/lib/db/schema";
 import { models, generateEmbedding } from "@/lib/ai/models";
 import { eq, and, desc, inArray } from "drizzle-orm";
-import type { DebugTrace } from "@/lib/store/debugTraceStore";
 
 // Insight volume limits
 const MAX_INSIGHTS_PER_USER = 50;
 const MAX_INSIGHTS_PER_CHALLENGE = 5;
+
+/** The parts of a debug trace that insights are based on */
+export interface InsightTrace {
+  startedAt: number;
+  completedAt?: number;
+  events: { type: string }[];
+}
 
 /**
  * Trace summary computed from debug events
@@ -26,7 +32,7 @@ interface TraceSummary {
 /**
  * Compute a summary of the debug trace for storage and analysis
  */
-function summarizeTrace(trace: DebugTrace): TraceSummary {
+function summarizeTrace(trace: InsightTrace): TraceSummary {
   const totalDurationMs = (trace.completedAt || Date.now()) - trace.startedAt;
   const testRuns = trace.events.filter((e) => e.type === "test_run").length;
   const failures = trace.events.filter((e) => e.type === "test_failed").length;
@@ -128,8 +134,8 @@ Examples:
       category: parsed.category as "strength" | "weakness" | "pattern",
       insight: parsed.insight.trim(),
     };
-  } catch (error) {
-    console.error("[Insight Generation] Failed to parse JSON:", responseText);
+  } catch {
+    console.error("[Insight Generation] Model did not return valid JSON");
     // Fallback to pattern with raw text
     return {
       category: "pattern",
@@ -184,9 +190,6 @@ async function cleanupOldInsights(
     if (challengeInsights.length > MAX_INSIGHTS_PER_CHALLENGE) {
       const toDelete = challengeInsights.slice(MAX_INSIGHTS_PER_CHALLENGE);
       await deleteInsightsWithEmbeddings(toDelete.map((i) => i.id));
-      console.log(
-        `[Insight Cleanup] Deleted ${toDelete.length} excess insights for challenge ${challengeId}`
-      );
     }
 
     // 2. Per-user cleanup: keep only the 50 most recent
@@ -199,9 +202,6 @@ async function cleanupOldInsights(
     if (userInsights.length > MAX_INSIGHTS_PER_USER) {
       const toDelete = userInsights.slice(MAX_INSIGHTS_PER_USER);
       await deleteInsightsWithEmbeddings(toDelete.map((i) => i.id));
-      console.log(
-        `[Insight Cleanup] Deleted ${toDelete.length} excess insights for user ${userId}`
-      );
     }
   } catch (error) {
     // Best-effort: log but don't fail the main flow
@@ -215,9 +215,8 @@ async function cleanupOldInsights(
 export async function createLearningInsight(params: {
   userId: string;
   challengeId: string;
-  trace: DebugTrace;
+  trace: InsightTrace;
   attemptCount: number;
-  code: Record<string, string>;
 }): Promise<{ success: boolean; insightId?: string; error?: string }> {
   const { userId, challengeId, trace, attemptCount } = params;
 
@@ -264,10 +263,6 @@ export async function createLearningInsight(params: {
       referenceId: userMemory.id,
       embedding: embeddingVector,
     });
-
-    console.log(
-      `[Insight] Created for user ${userId}, challenge ${challengeId}: "${insightText}"`
-    );
 
     // 6. Cleanup old insights to enforce volume limits
     await cleanupOldInsights(userId, challengeId);

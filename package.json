@@ -7,7 +7,16 @@
       "esbuild",
       "sharp",
       "unrs-resolver"
-    ]
+    ],
+    "overrides": {
+      "postcss": "^8.5.18",
+      "sharp": "^0.35.5",
+      "dompurify": "^3.5.0",
+      "ws": "^8.23.0",
+      "nanoid@3": "^3.3.18",
+      "source-map-js": "^1.2.2",
+      "http-cache-semantics": "^4.3.0"
+    }
   },
   "scripts": {
     "dev": "next dev --turbopack",
@@ -21,8 +30,8 @@
     "lock:battles": "tsx scripts/lock-battles.ts"
   },
   "dependencies": {
-    "@ai-sdk/google": "^2.0.45",
-    "@ai-sdk/react": "^2.0.109",
+    "@ai-sdk/google": "^2.0.116",
+    "@ai-sdk/react": "^2.0.306",
     "@monaco-editor/react": "^4.7.0",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-context-menu": "^2.2.16",
@@ -36,7 +45,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@webcontainer/api": "^1.6.1",
     "ably": "^2.22.1",
-    "ai": "^5.0.108",
+    "ai": "^5.0.303",
     "better-auth": "^1.7.32",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

@@ -22,7 +22,8 @@ export interface AppUser {
 export async function getCurrentUser(): Promise<AppUser | null> {
   const session = await auth.api.getSession({ headers: await headers() });
   const email = session?.user?.email;
-  if (!email) return null;
+  // Accounts are matched by email, so an unverified one proves nothing
+  if (!email || !session.user.emailVerified) return null;
 
   const existing = await db.query.users.findFirst({
     where: eq(users.email, email),

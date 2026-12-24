@@ -4,8 +4,8 @@ import { LeaderboardRow } from "@/components/leaderboard/LeaderboardRow";
 import {
   getStreakLeaderboard,
   getSolvedLeaderboard,
+  getVersusLeaderboard,
 } from "@/lib/actions/leaderboard";
-import { getVersusLeaderboard } from "@/lib/actions/versus";
 import { PageContainer, PageNavSection, PageHeader } from "@/components/common";
 import { LoadingScreen } from "@/components/ui/loading-screen";
 import { Trophy, Flame, Swords } from "lucide-react";

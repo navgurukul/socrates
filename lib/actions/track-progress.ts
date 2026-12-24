@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { db } from "@/lib/db";
 import { progress } from "@/lib/db/schema";
@@ -41,32 +41,9 @@ export interface TrackDetailData {
 }
 
 /**
- * Get user progress for a specific battle
- */
-export async function getBattleStatus(
-  userId: string | null,
-  battleId: string
-): Promise<BattleStatus> {
-  if (!userId) return "not_started";
-
-  try {
-    const progressRecord = await db.query.progress.findFirst({
-      where: and(eq(progress.userId, userId), eq(progress.challengeId, battleId)),
-    });
-
-    if (!progressRecord) return "not_started";
-    if (progressRecord.status === "completed") return "completed";
-    return "in_progress";
-  } catch (error) {
-    console.error("Error fetching battle status:", error);
-    return "not_started";
-  }
-}
-
-/**
  * Calculate progress for a specific track
  */
-export async function getTrackProgress(
+async function getTrackProgress(
   userId: string | null,
   trackId: string
 ): Promise<ProgressData> {
@@ -101,7 +78,7 @@ export async function getTrackProgress(
 /**
  * Calculate progress for a specific arc
  */
-export async function getArcProgress(
+async function getArcProgress(
   userId: string | null,
   arcId: string
 ): Promise<ProgressData> {

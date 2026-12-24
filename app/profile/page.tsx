@@ -11,7 +11,7 @@ export default async function ProfilePage() {
 
   // Redirect to home if user is not authenticated
   if (!profileData) {
-    redirect("/?auth_error=Please sign in to view your profile");
+    redirect("/?auth_error=sign_in_required");
   }
 
   return (

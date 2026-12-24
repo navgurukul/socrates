@@ -20,7 +20,8 @@ import { getAllDailyChallengesMeta } from "@/lib/content/dailyRegistry";
 const connectionString = process.env.DATABASE_URL!;
 const sql = postgres(connectionString, {
   prepare: false,
-  ssl: "require",
+  // "require" would encrypt but accept any certificate
+  ssl: "verify-full",
   idle_timeout: 5,
   connect_timeout: 10,
 });

@@ -1,7 +1,7 @@
-"use server";
+import "server-only";
 
 import { db } from "@/lib/db";
-import { users, userStreaks, progress } from "@/lib/db/schema";
+import { users, userStreaks, userVersusStats, progress } from "@/lib/db/schema";
 import { desc, eq, gte, countDistinct } from "drizzle-orm";
 import { streakCutoffDate } from "@/lib/streak";
 
@@ -73,4 +73,40 @@ export async function getSolvedLeaderboard(
     value: Number(entry.value),
     rank: index + 1,
   }));
+}
+
+/** Fetch the versus leaderboard, by matches won or battles solved */
+export async function getVersusLeaderboard(
+  sortBy: "wins" | "challenges" = "wins",
+  limit = 50
+): Promise<LeaderboardEntry[]> {
+  try {
+    const orderColumn =
+      sortBy === "wins"
+        ? userVersusStats.totalWins
+        : userVersusStats.totalChallengesSolved;
+
+    const results = await db
+      .select({
+        userId: users.id,
+        username: users.name,
+        avatarUrl: users.avatarUrl,
+        value: orderColumn,
+      })
+      .from(userVersusStats)
+      .innerJoin(users, eq(userVersusStats.userId, users.id))
+      .orderBy(desc(orderColumn))
+      .limit(limit);
+
+    return results.map((entry, index) => ({
+      userId: entry.userId,
+      username: entry.username || "Anonymous Hacker",
+      avatarUrl: entry.avatarUrl,
+      value: Number(entry.value ?? 0),
+      rank: index + 1,
+    }));
+  } catch (error) {
+    console.error("[Versus] leaderboard failed:", error);
+    return [];
+  }
 }

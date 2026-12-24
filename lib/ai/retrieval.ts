@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { db } from "@/lib/db";
 import { embeddings, userMemories } from "@/lib/db/schema";

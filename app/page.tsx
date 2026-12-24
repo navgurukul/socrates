@@ -9,20 +9,25 @@ import { AuthButton } from "@/components/auth/AuthButton";
 import { DailyBattleCarousel } from "@/components/daily/DailyBattleCarousel";
 import { PageContainer } from "@/components/common";
 
+// Links can put anything in the URL, so only show messages from this list
+const AUTH_ERRORS: Record<string, string> = {
+  sign_in_required: "Please sign in to see your profile.",
+  unable_to_create_user:
+    "Verify your email address on GitHub, then sign in again.",
+  access_denied: "Sign-in was cancelled.",
+};
+
 // Separate component for auth error handling that uses useSearchParams
 function AuthErrorBanner() {
   const [authError, setAuthError] = useState<string | null>(null);
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    // Check for auth error in URL params
-    const errorParam = searchParams.get("auth_error");
-    if (errorParam) {
-      setAuthError(decodeURIComponent(errorParam));
-      // Clean up URL by removing the error param
-      const url = new URL(window.location.href);
-      url.searchParams.delete("auth_error");
-      window.history.replaceState({}, "", url.pathname);
+    const code = searchParams.get("auth_error") ?? searchParams.get("error");
+    if (code) {
+      setAuthError(AUTH_ERRORS[code] ?? "Sign-in failed. Please try again.");
+      // Clean up URL by removing the error params
+      window.history.replaceState({}, "", window.location.pathname);
     }
   }, [searchParams]);
 
@@ -32,7 +37,7 @@ function AuthErrorBanner() {
     <div className="mb-6 p-4 bg-red-900/50 border border-red-700 rounded-lg flex items-center justify-between">
       <div className="flex items-center gap-3 text-red-200">
         <AlertCircle className="w-5 h-5 flex-shrink-0" />
-        <span>Authentication failed: {authError}</span>
+        <span>{authError}</span>
       </div>
       <button
         onClick={() => setAuthError(null)}

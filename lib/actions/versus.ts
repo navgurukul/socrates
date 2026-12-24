@@ -1,7 +1,7 @@
 "use server";
 
 import { randomInt } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth/get-user";
 import { getCategory, getCategoryBattleIds } from "@/lib/content/categories";
 import { db } from "@/lib/db";
@@ -12,6 +12,7 @@ import {
   versusResults,
   versusRooms,
 } from "@/lib/db/schema";
+import { isOverLimit } from "@/lib/rate-limit";
 import {
   BATTLE_COUNTS,
   TIME_LIMITS,
@@ -227,6 +228,10 @@ export async function createRoom(options: {
     return { error: "Invalid match settings" };
   }
 
+  if (await isOverLimit(user.id, "create-room")) {
+    return { error: "Too many rooms. Please try again later." };
+  }
+
   try {
     for (let attempt = 0; attempt < 10; attempt++) {
       const roomId = await db.transaction(async (tx) => {
@@ -263,6 +268,9 @@ export async function joinRoom(
 ): Promise<{ roomId: string } | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Unauthorized" };
+  if (await isOverLimit(user.id, "join-room")) {
+    return { error: "Too many attempts. Please try again later." };
+  }
 
   try {
     return await db.transaction(async (tx) => {
@@ -536,51 +544,4 @@ export async function submitMatch(roomId: string): Promise<ActionResult> {
     await updateMe(tx, me, { status: "finished" });
     await finalizeIfOver(tx, room);
   });
-}
-
-// ============================================
-// LEADERBOARD
-// ============================================
-
-export type VersusLeaderboardEntry = {
-  userId: string;
-  username: string;
-  avatarUrl: string | null;
-  value: number;
-  rank: number;
-};
-
-export async function getVersusLeaderboard(
-  sortBy: "wins" | "challenges" = "wins",
-  limit = 50
-): Promise<VersusLeaderboardEntry[]> {
-  try {
-    const orderColumn =
-      sortBy === "wins"
-        ? userVersusStats.totalWins
-        : userVersusStats.totalChallengesSolved;
-
-    const results = await db
-      .select({
-        userId: users.id,
-        username: users.name,
-        avatarUrl: users.avatarUrl,
-        value: orderColumn,
-      })
-      .from(userVersusStats)
-      .innerJoin(users, eq(userVersusStats.userId, users.id))
-      .orderBy(desc(orderColumn))
-      .limit(limit);
-
-    return results.map((entry, index) => ({
-      userId: entry.userId,
-      username: entry.username || "Anonymous Hacker",
-      avatarUrl: entry.avatarUrl,
-      value: Number(entry.value ?? 0),
-      rank: index + 1,
-    }));
-  } catch (error) {
-    console.error("[Versus] leaderboard failed:", error);
-    return [];
-  }
 }

@@ -4,15 +4,8 @@ import { db } from "@/lib/db";
 import { progress, userActivity } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/auth/get-user";
 import { sql } from "drizzle-orm";
-import { getAllBattlesMeta } from "@/lib/content/registry";
-import { getAllDailyChallengesMeta } from "@/lib/content/dailyRegistry";
-
-function isKnownChallenge(id: string): boolean {
-  return (
-    getAllBattlesMeta().some((b) => b.id === id) ||
-    getAllDailyChallengesMeta().some((c) => c.id === id)
-  );
-}
+import { isCodeMap, isKnownChallenge } from "@/lib/content/known";
+import { isOverLimit } from "@/lib/rate-limit";
 
 export async function submitSuccess(
   challengeId: string,
@@ -25,6 +18,10 @@ export async function submitSuccess(
 
   // Server actions are callable with any arguments: only real battles count.
   if (!isKnownChallenge(challengeId)) return { error: "Unknown challenge" };
+  if (!isCodeMap(code)) return { error: "Invalid code" };
+  if (await isOverLimit(user.id, "save-progress")) {
+    return { error: "Too many submissions. Please try again later." };
+  }
   const safeAttempts = Number.isInteger(attempts)
     ? Math.min(Math.max(attempts, 1), 1000)
     : 1;

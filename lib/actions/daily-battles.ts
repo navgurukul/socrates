@@ -8,7 +8,7 @@ import {
   userActivity,
 } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/auth/get-user";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { getDailyChallenge } from "@/lib/content/dailyRegistry";
 import { activeStreak, sanitizeTimezoneOffset } from "@/lib/streak";
 import type { Challenge } from "@/lib/content/types";
@@ -36,19 +36,12 @@ export interface UserStreakData {
   lastCompletedDate: string | null; // YYYY-MM-DD
 }
 
-export interface DailyProgressEntry {
-  date: string;
-  challengeId: string;
-  status: "solved" | "failed" | "skipped";
-  completedAt: Date | null;
-}
-
 export interface DailyBattleCarouselItem {
   date: string; // YYYY-MM-DD
   dateLabel: string; // e.g., "DEC 16", "TODAY", "TOMORROW"
   status: "past" | "today" | "future";
+  /** Never set for future dates, so upcoming battles stay a surprise */
   challengeId: string | null;
-  battle: Challenge | null;
   userProgress: {
     isCompleted: boolean;
     score: string; // e.g., "100%", "Not played", "Failed"
@@ -65,7 +58,7 @@ export interface DailyBattleCarouselItem {
  * Get user's local date as YYYY-MM-DD string
  * Uses browser timezone offset passed from client
  */
-export async function getUserLocalDate(
+async function getUserLocalDate(
   timezoneOffset?: number
 ): Promise<string> {
   const now = new Date();
@@ -338,33 +331,12 @@ export async function getUserStreak(): Promise<UserStreakData | null> {
   }
 }
 
-/**
- * Get user's daily battle history (last N days)
- */
-export async function getDailyBattleHistory(
-  days: number = 7
-): Promise<DailyProgressEntry[]> {
-  const user = await getCurrentUser();
+const MAX_CAROUSEL_DAYS = 7;
 
-  if (!user) return [];
-
-  try {
-    const history = await db.query.dailyProgress.findMany({
-      where: eq(dailyProgress.userId, user.id),
-      orderBy: [desc(dailyProgress.date)],
-      limit: days,
-    });
-
-    return history.map((entry) => ({
-      date: entry.date,
-      challengeId: entry.challengeId,
-      status: entry.status as "solved" | "failed" | "skipped",
-      completedAt: entry.completedAt,
-    }));
-  } catch (error) {
-    console.error("Error fetching daily battle history:", error);
-    return [];
-  }
+function clampDays(days: unknown): number {
+  return typeof days === "number" && days > 0
+    ? Math.min(Math.floor(days), MAX_CAROUSEL_DAYS)
+    : 0;
 }
 
 /**
@@ -378,6 +350,10 @@ export async function getDailyBattlesForCarousel(
 ): Promise<DailyBattleCarouselItem[]> {
   const user = await getCurrentUser();
 
+  // Callable by any client, so don't trust the range
+  const pastDays = clampDays(yesterdayCount);
+  const futureDays = clampDays(futureCount);
+
   const todayDate = await getUserLocalDate(timezoneOffset);
   const today = new Date(todayDate);
 
@@ -385,7 +361,7 @@ export async function getDailyBattlesForCarousel(
   const dates: string[] = [];
 
   // Add past dates
-  for (let i = yesterdayCount; i > 0; i--) {
+  for (let i = pastDays; i > 0; i--) {
     const date = new Date(today);
     date.setDate(date.getDate() - i);
     dates.push(date.toISOString().split("T")[0]);
@@ -395,7 +371,7 @@ export async function getDailyBattlesForCarousel(
   dates.push(todayDate);
 
   // Add future dates
-  for (let i = 1; i <= futureCount; i++) {
+  for (let i = 1; i <= futureDays; i++) {
     const date = new Date(today);
     date.setDate(date.getDate() + i);
     dates.push(date.toISOString().split("T")[0]);
@@ -404,10 +380,15 @@ export async function getDailyBattlesForCarousel(
   try {
     // Fetch all schedules and user progress in parallel
     const [schedules, userProgressData] = await Promise.all([
-      db.query.dailySchedule.findMany(),
+      db.query.dailySchedule.findMany({
+        where: inArray(dailySchedule.date, dates),
+      }),
       user
         ? db.query.dailyProgress.findMany({
-            where: eq(dailyProgress.userId, user.id),
+            where: and(
+              eq(dailyProgress.userId, user.id),
+              inArray(dailyProgress.date, dates)
+            ),
           })
         : Promise.resolve([]),
     ]);
@@ -427,8 +408,7 @@ export async function getDailyBattlesForCarousel(
       "bg-indigo-500",
     ];
 
-    const items: DailyBattleCarouselItem[] = await Promise.all(
-      dates.map(async (date, index) => {
+    return dates.map((date, index): DailyBattleCarouselItem => {
         const schedule = scheduleMap.get(date);
         const progress = progressMap.get(date);
 
@@ -457,13 +437,8 @@ export async function getDailyBattlesForCarousel(
           dateLabel = `${month} ${day}`;
         }
 
-        // Load battle if scheduled
-        let battle: Challenge | null = null;
-        let challengeId: string | null = null;
-        if (schedule) {
-          challengeId = schedule.challengeId;
-          battle = await getDailyChallenge(schedule.challengeId);
-        }
+        const challengeId =
+          status === "future" ? null : schedule?.challengeId ?? null;
 
         // Determine user progress
         let userProgress: DailyBattleCarouselItem["userProgress"] = null;
@@ -500,14 +475,10 @@ export async function getDailyBattlesForCarousel(
           dateLabel,
           status,
           challengeId,
-          battle,
           userProgress,
           themeColor,
         };
-      })
-    );
-
-    return items;
+      });
   } catch (error) {
     console.error("Error fetching daily battles for carousel:", error);
     return [];

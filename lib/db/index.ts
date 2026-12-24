@@ -8,7 +8,8 @@ const connectionString = process.env.DATABASE_URL!;
 // Set appropriate timeouts for reliable connections.
 const client = postgres(connectionString, {
   prepare: false,
-  ssl: "require",
+  // "require" would encrypt but accept any certificate
+  ssl: "verify-full",
   // Cap connections per serverless instance so we don't exhaust Neon's pooler
   // under concurrency. Point DATABASE_URL at the Neon pooled connection string.
   max: 1,

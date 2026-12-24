@@ -32,6 +32,10 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
+        // GitHub lets people sign in with an email they never verified. App
+        // data is linked by email, so accepting one would let someone claim
+        // another person's progress. The home page explains the error.
+        before: async (user) => user.emailVerified === true,
         // Mirror the old Supabase `handle_new_user` trigger: when a new auth
         // identity is created, ensure a canonical `users` row exists, linked by
         // email. onConflictDoNothing preserves an existing row (and its

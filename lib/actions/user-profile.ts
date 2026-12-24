@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { activeStreak } from "@/lib/streak";
 import { db } from "@/lib/db";

@@ -1,16 +1,5 @@
 import "server-only";
-import { sql } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { aiUsage } from "@/lib/db/schema";
-
-export type AiEndpoint = "chat" | "review" | "insight";
-
-/** Requests allowed per user, per endpoint, per hour. */
-const HOURLY_LIMITS: Record<AiEndpoint, number> = {
-  chat: 60,
-  review: 30,
-  insight: 30,
-};
+import { isOverLimit, type LimitedAction } from "@/lib/rate-limit";
 
 /** Upper bound on a request body, so one call can't burn a huge token count. */
 const MAX_BODY_CHARS = 200_000;
@@ -44,38 +33,14 @@ export async function readAiBody(
   };
 }
 
-/**
- * Count this request against the user's hourly quota. Stored in Postgres so the
- * limit holds across serverless instances. Returns a 429 Response when over.
- */
+/** Returns a 429 Response when the user has used up this hour's requests. */
 export async function enforceAiRateLimit(
   userId: string,
-  endpoint: AiEndpoint
+  endpoint: Extract<LimitedAction, "chat" | "review" | "insight">
 ): Promise<Response | null> {
-  try {
-    const expired = sql`${aiUsage.windowStart} < now() - interval '1 hour'`;
-    const [row] = await db
-      .insert(aiUsage)
-      .values({ userId, endpoint })
-      .onConflictDoUpdate({
-        target: [aiUsage.userId, aiUsage.endpoint],
-        set: {
-          count: sql`case when ${expired} then 1 else ${aiUsage.count} + 1 end`,
-          windowStart: sql`case when ${expired} then now() else ${aiUsage.windowStart} end`,
-        },
-      })
-      .returning({ count: aiUsage.count });
-
-    if (row && row.count > HOURLY_LIMITS[endpoint]) {
-      return Response.json(
-        { error: "You've hit the hourly AI limit. Please try again later." },
-        { status: 429 }
-      );
-    }
-  } catch (error) {
-    // Don't take the tutor down if the counter is unavailable (for example
-    // before the ai_usage migration has been applied).
-    console.error("[AI rate limit] check failed, allowing request:", error);
-  }
-  return null;
+  if (!(await isOverLimit(userId, endpoint))) return null;
+  return Response.json(
+    { error: "You've hit the hourly AI limit. Please try again later." },
+    { status: 429 }
+  );
 }

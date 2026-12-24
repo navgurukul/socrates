@@ -27,7 +27,11 @@ export function useAuth(): UseAuthReturn {
 
   const signInWithGithub = useCallback(async () => {
     // Better Auth redirects the browser to GitHub, then back to callbackURL.
-    await signIn.social({ provider: "github", callbackURL: "/" });
+    await signIn.social({
+      provider: "github",
+      callbackURL: "/",
+      errorCallbackURL: "/",
+    });
   }, []);
 
   return { user, loading: isPending, signOut, signInWithGithub };
