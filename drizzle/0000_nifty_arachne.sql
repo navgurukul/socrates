@@ -1,3 +1,4 @@
+CREATE EXTENSION IF NOT EXISTS vector;--> statement-breakpoint
 CREATE TABLE "daily_progress" (
 	"user_id" uuid NOT NULL,
 	"date" date NOT NULL,

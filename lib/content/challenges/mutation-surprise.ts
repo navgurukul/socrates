@@ -238,11 +238,9 @@ export default function DrawingApp() {
       color,
     };
 
-    // BUG: Direct mutation of shapes array!
     shapes.push(newShape);
     setShapes(shapes);
 
-    // BUG: Pushing reference to same array - all history points to same object!
     history.push(shapes);
     setHistory(history);
     setHistoryIndex(history.length - 1);

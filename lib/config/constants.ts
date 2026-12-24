@@ -34,7 +34,6 @@ export const LAYOUT = {
 
 // WebContainer Configuration
 export const CONTAINER = {
-  NODE_MODULES_MIN_DIRS: 5,
   NPM_INSTALL_FLAGS: [
     "install",
     "--prefer-offline",

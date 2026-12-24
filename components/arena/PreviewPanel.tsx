@@ -11,12 +11,15 @@ import {
 } from "@/components/ui/tooltip";
 
 interface PreviewPanelProps {
+  /** False for battles that only have tests and no page to show */
+  hasPreview: boolean;
   previewUrl: string | null;
   iframeKey: number;
   onRefresh: () => void;
 }
 
 export const PreviewPanel = memo(function PreviewPanel({
+  hasPreview,
   previewUrl,
   iframeKey,
   onRefresh,
@@ -53,6 +56,11 @@ export const PreviewPanel = memo(function PreviewPanel({
           title="Live Preview"
           sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-top-navigation-by-user-activation"
         />
+      ) : !hasPreview ? (
+        <div className="flex h-full items-center justify-center px-6 text-center text-xs text-zinc-500">
+          This battle has no page to preview. Press Run and read the test
+          output in the console.
+        </div>
       ) : (
         <div className="flex h-full flex-col items-center justify-center text-zinc-500 gap-2">
           <div className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-600 border-t-zinc-400" />

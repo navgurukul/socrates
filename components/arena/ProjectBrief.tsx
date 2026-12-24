@@ -28,7 +28,7 @@ export function ProjectBrief({ challenge }: ProjectBriefProps) {
               prose-headings:text-zinc-200 
               prose-p:text-zinc-400 
               prose-li:text-zinc-400 
-              prose-code:text-emerald-300 prose-code:bg-emerald-950/30 prose-code:rounded prose-code:px-1 
+              prose-code:text-emerald-300 prose-code:bg-emerald-950/30 prose-code:rounded prose-code:px-1 prose-code:before:content-none prose-code:after:content-none 
               prose-pre:bg-zinc-950 prose-pre:border prose-pre:border-zinc-800"
             >
               <ReactMarkdown remarkPlugins={[remarkGfm]}>

@@ -4,6 +4,15 @@ import { db } from "@/lib/db";
 import { progress, userActivity } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/auth/get-user";
 import { sql } from "drizzle-orm";
+import { getAllBattlesMeta } from "@/lib/content/registry";
+import { getAllDailyChallengesMeta } from "@/lib/content/dailyRegistry";
+
+function isKnownChallenge(id: string): boolean {
+  return (
+    getAllBattlesMeta().some((b) => b.id === id) ||
+    getAllDailyChallengesMeta().some((c) => c.id === id)
+  );
+}
 
 export async function submitSuccess(
   challengeId: string,
@@ -13,6 +22,12 @@ export async function submitSuccess(
   // 1. Get Current User
   const user = await getCurrentUser();
   if (!user) return { error: "Unauthorized" };
+
+  // Server actions are callable with any arguments: only real battles count.
+  if (!isKnownChallenge(challengeId)) return { error: "Unknown challenge" };
+  const safeAttempts = Number.isInteger(attempts)
+    ? Math.min(Math.max(attempts, 1), 1000)
+    : 1;
 
   try {
     const completedAt = new Date();
@@ -26,7 +41,7 @@ export async function submitSuccess(
         challengeId,
         status: "completed",
         solutionCode: code,
-        attempts,
+        attempts: safeAttempts,
         completedAt,
       })
       .onConflictDoUpdate({
@@ -34,7 +49,7 @@ export async function submitSuccess(
         set: {
           status: "completed",
           solutionCode: code,
-          attempts: sql`${progress.attempts} + ${attempts}`,
+          attempts: sql`${progress.attempts} + ${safeAttempts}`,
           completedAt,
         },
       });

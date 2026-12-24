@@ -191,7 +191,6 @@ export default function PostList() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // BUG: No error handling - failures are swallowed
     fetch('https://jsonplaceholder.typicode.com/postssss')  // Wrong URL (404)
       .then(res => res.json())
       .then(data => {

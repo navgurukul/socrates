@@ -4,10 +4,7 @@ import { createLogger } from "@/lib/logger";
 import { useEditorStore } from "@/lib/store/editorStore";
 import { useErrorStore } from "@/lib/store/errorStore";
 import {
-  createFileSnapshot,
-  createFileSnapshots,
   getFilesInFolder,
-  type FileSnapshot,
 } from "@/lib/fileUtils";
 
 const logger = createLogger("FileSystem");
@@ -15,6 +12,7 @@ const logger = createLogger("FileSystem");
 export function useFileSystem(instance: WebContainer | null) {
   const createFileInStore = useEditorStore((state) => state.createFile);
   const deleteFile = useEditorStore((state) => state.deleteFile);
+  const renameFiles = useEditorStore((state) => state.renameFiles);
   const fileContents = useEditorStore((state) => state.fileContents);
   const setFileOperationError = useErrorStore((state) => state.setFileOperationError);
   
@@ -41,20 +39,19 @@ export function useFileSystem(instance: WebContainer | null) {
       }
       return { success: true };
     },
-    [createFileInStore, deleteFile, instance]
+    [createFileInStore, deleteFile, instance, setFileOperationError]
   );
 
   const deletePath = useCallback(
     async (path: string, type: "file" | "folder") => {
       // 1. Validate
-      if (type === "file" && !fileContents[path]) {
+      if (type === "file" && !(path in fileContents)) {
         logger.warn("Cannot delete: file does not exist", { path });
         return;
       }
 
-      // 2. Create snapshot for rollback
+      // 2. Collect affected files
       const affectedPaths = type === "file" ? [path] : getFilesInFolder(path, fileContents);
-      const snapshots = createFileSnapshots(affectedPaths, fileContents);
 
       // 3. Execute container operation first (can fail)
       if (instance) {
@@ -81,36 +78,32 @@ export function useFileSystem(instance: WebContainer | null) {
 
       logger.debug("Path deleted successfully", { path, type });
     },
-    [deleteFile, fileContents, instance]
+    [deleteFile, fileContents, instance, setFileOperationError]
   );
 
   const renamePath = useCallback(
     async (oldPath: string, newPath: string, type: "file" | "folder") => {
       // 1. Validate
-      if (type === "file" && !fileContents[oldPath]) {
+      if (type === "file" && !(oldPath in fileContents)) {
         logger.warn("Cannot rename: file does not exist", { oldPath });
         return;
       }
 
-      // 2. Prepare rename mapping
-      const filesToRename: Array<{ old: string; new: string; content: string }> = [];
+      // 2. Map each affected path to its new path
+      const oldPaths =
+        type === "file" ? [oldPath] : getFilesInFolder(oldPath, fileContents);
+      const renames = Object.fromEntries(
+        oldPaths.map((path) => [path, newPath + path.slice(oldPath.length)])
+      );
 
-      if (type === "file") {
-        filesToRename.push({
-          old: oldPath,
-          new: newPath,
-          content: fileContents[oldPath],
-        });
-      } else {
-        const affectedFiles = getFilesInFolder(oldPath, fileContents);
-        affectedFiles.forEach((key) => {
-          const renamedKey = key.replace(oldPath, newPath);
-          filesToRename.push({
-            old: key,
-            new: renamedKey,
-            content: fileContents[key],
-          });
-        });
+      if (Object.values(renames).some((path) => path in fileContents)) {
+        setFileOperationError(
+          "rename",
+          oldPath,
+          new Error(`${newPath} already exists`),
+          false
+        );
+        return;
       }
 
       // 3. Execute container operation first (can fail)
@@ -131,15 +124,11 @@ export function useFileSystem(instance: WebContainer | null) {
       }
 
       // 4. Update Store only after successful container update
-      filesToRename.forEach(({ old: oldKey, new: newKey, content }) => {
-        deleteFile(oldKey);
-        createFileInStore(newKey);
-        // Content will be synced back by useContainerSync
-      });
+      renameFiles(renames);
 
       logger.debug("Path renamed successfully", { oldPath, newPath, type });
     },
-    [fileContents, deleteFile, createFileInStore, instance]
+    [fileContents, renameFiles, instance, setFileOperationError]
   );
 
   return { createFile, deletePath, renamePath };

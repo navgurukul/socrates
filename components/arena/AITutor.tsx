@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo, FormEvent } from "react";
+import { useState, useEffect, useRef, FormEvent } from "react";
 import {
   Send,
   Bot,
@@ -27,6 +27,18 @@ interface AiTutorProps {
   source?: string; // "daily" | "daily-archive" | undefined
 }
 
+/** The API answers errors as `{ error: string }`, which the SDK puts in message. */
+function getErrorMessage(error: Error): string {
+  try {
+    const { error: message } = JSON.parse(error.message);
+    if (message === "Unauthorized") return "Sign in to use the AI Tutor.";
+    if (typeof message === "string") return message;
+  } catch {
+    // Not an API error body
+  }
+  return "The tutor couldn't answer. Please try again.";
+}
+
 export function AiTutor({
   files,
   testOutput,
@@ -36,33 +48,34 @@ export function AiTutor({
   source,
 }: AiTutorProps) {
   const [input, setInput] = useState("");
-  const [contextRefreshKey, setContextRefreshKey] = useState(0);
 
   // Debug trace store
   const addEvent = useDebugTraceStore((state) => state.addEvent);
 
-  // Create a Chat instance with transport configured for our API
-  // Re-create transport when reviewData changes OR when context is manually refreshed
-  const chat = useMemo(() => {
-    const transport = new DefaultChatTransport<UIMessage>({
-      api: "/api/chat",
-      body: {
-        context: {
-          files,
-          error: testOutput,
-          review: reviewData,
-          challengeId, // 🧠 Memory Loop: Enable recall of user insights
-        },
-      },
-    });
+  // Read at send time, so the tutor always sees the latest code and output
+  // without recreating the chat (which would wipe the conversation).
+  const contextRef = useRef({ files, testOutput, reviewData, challengeId });
+  contextRef.current = { files, testOutput, reviewData, challengeId };
 
-    return new Chat<UIMessage>({
-      transport,
-      messages: [],
-    });
-  }, [reviewData, contextRefreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [chat] = useState(
+    () =>
+      new Chat<UIMessage>({
+        transport: new DefaultChatTransport<UIMessage>({
+          api: "/api/chat",
+          body: () => ({
+            context: {
+              files: contextRef.current.files,
+              error: contextRef.current.testOutput,
+              review: contextRef.current.reviewData,
+              challengeId: contextRef.current.challengeId,
+            },
+          }),
+        }),
+        messages: [],
+      })
+  );
 
-  const { messages, sendMessage, status } = useChat<UIMessage>({ chat });
+  const { messages, sendMessage, status, error } = useChat<UIMessage>({ chat });
   const isLoading = status === "streaming" || status === "submitted";
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -88,13 +101,6 @@ export function AiTutor({
       lastMessageCountRef.current = messages.length;
     }
   }, [messages, addEvent]);
-
-  // Refresh context when testOutput changes (after test run)
-  useEffect(() => {
-    if (testOutput) {
-      setContextRefreshKey((prev) => prev + 1);
-    }
-  }, [testOutput]);
 
   // Extract text content from message parts
   const getMessageText = (message: UIMessage) => {
@@ -241,6 +247,12 @@ export function AiTutor({
               </div>
             </div>
           ))}
+
+          {error && (
+            <p role="alert" className="mb-6 text-sm text-red-400">
+              {getErrorMessage(error)}
+            </p>
+          )}
         </ScrollArea>
       </div>
 

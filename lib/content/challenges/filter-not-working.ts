@@ -221,7 +221,6 @@ const PRODUCTS: Product[] = [
 export default function ProductList() {
   const [searchTerm, setSearchTerm] = useState('');
 
-  // BUG: Filter callback doesn't return the boolean result
   const filteredProducts = PRODUCTS.filter((product) => {
     product.name.toLowerCase().includes(searchTerm.toLowerCase());
   });

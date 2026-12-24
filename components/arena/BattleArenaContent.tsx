@@ -15,6 +15,7 @@ import {
 import { buildFileTree } from "@/lib/fileUtils";
 import { getLanguageFromFilename } from "@/lib/utils";
 import { useBattle } from "@/hooks/useBattle";
+import { hasDevServer } from "@/lib/content/types";
 import { LAYOUT } from "@/lib/config/constants";
 import { ErrorToast } from "@/components/ui/error-toast";
 
@@ -22,7 +23,7 @@ import { ErrorToast } from "@/components/ui/error-toast";
  * Battle Arena Content - Main arena UI
  * Consumes BattleContext for all state and actions
  */
-export function BattleArenaContent() {
+export function BattleArenaContent({ showBack = true }: { showBack?: boolean }) {
   const {
     challenge,
     fileContents,
@@ -34,8 +35,9 @@ export function BattleArenaContent() {
     renameFile,
     runTests,
     isRunning,
-    instance,
+    isEnvReady,
     previewUrl,
+    iframeKey,
     refreshPreview,
     setTerminal,
     testOutput,
@@ -80,7 +82,8 @@ export function BattleArenaContent() {
         challengeTitle={challenge.title}
         onRunTests={runTests}
         isRunning={isRunning}
-        disabled={!instance || isRunning}
+        disabled={!isEnvReady || isRunning}
+        showBack={showBack}
       />
 
       <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
@@ -131,8 +134,9 @@ export function BattleArenaContent() {
               minSize={LAYOUT.BOTTOM_PANEL_MIN_SIZE}
             >
               <PreviewPanel
+                hasPreview={hasDevServer(challenge.files)}
                 previewUrl={previewUrl}
-                iframeKey={0}
+                iframeKey={iframeKey}
                 onRefresh={refreshPreview}
               />
             </ResizablePanel>

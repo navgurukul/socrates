@@ -11,6 +11,7 @@ interface BattleHeaderProps {
   onRunTests: () => void;
   isRunning: boolean;
   disabled: boolean;
+  showBack?: boolean;
 }
 
 export const BattleHeader = memo(function BattleHeader({
@@ -18,6 +19,7 @@ export const BattleHeader = memo(function BattleHeader({
   onRunTests,
   isRunning,
   disabled,
+  showBack = true,
 }: BattleHeaderProps) {
   const router = useRouter();
   const entryHistoryLengthRef = useRef<number>(0);
@@ -48,10 +50,12 @@ export const BattleHeader = memo(function BattleHeader({
   return (
     <header className="flex h-14 items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4">
       <div className="flex items-center gap-4">
-        <ArrowLeft
-          className="cursor-pointer h-5 w-5 text-white hover:text-zinc-400"
-          onClick={handleBack}
-        />
+        {showBack && (
+          <ArrowLeft
+            className="cursor-pointer h-5 w-5 text-white hover:text-zinc-400"
+            onClick={handleBack}
+          />
+        )}
         <div className="flex flex-col">
           <h1 className="text-sm font-bold leading-none">{challengeTitle}</h1>
           <span className="text-xs text-zinc-500">Bug Battle</span>

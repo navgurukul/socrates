@@ -10,6 +10,7 @@ import {
 import { getCurrentUser } from "@/lib/auth/get-user";
 import { eq, and, desc } from "drizzle-orm";
 import { getDailyChallenge } from "@/lib/content/dailyRegistry";
+import { activeStreak, sanitizeTimezoneOffset } from "@/lib/streak";
 import type { Challenge } from "@/lib/content/types";
 
 // ============================================
@@ -68,10 +69,11 @@ export async function getUserLocalDate(
   timezoneOffset?: number
 ): Promise<string> {
   const now = new Date();
+  const offset = sanitizeTimezoneOffset(timezoneOffset);
 
-  if (timezoneOffset !== undefined) {
+  if (offset !== undefined) {
     // Apply user's timezone offset (in minutes)
-    const localTime = new Date(now.getTime() - timezoneOffset * 60000);
+    const localTime = new Date(now.getTime() - offset * 60000);
     return localTime.toISOString().split("T")[0];
   }
 
@@ -243,6 +245,15 @@ async function updateUserStreak(
     if (existing) {
       const lastDate = existing.lastCompletedDate;
 
+      // Completing an earlier date (timezone change) never alters the streak.
+      if (lastDate && completionDate < lastDate) {
+        return {
+          currentStreak: existing.currentStreak || 0,
+          maxStreak: existing.maxStreak || 0,
+          lastCompletedDate: lastDate,
+        };
+      }
+
       if (lastDate) {
         const yesterday = getYesterday(completionDate);
 
@@ -314,7 +325,10 @@ export async function getUserStreak(): Promise<UserStreakData | null> {
     }
 
     return {
-      currentStreak: streakData.currentStreak || 0,
+      currentStreak: activeStreak(
+        streakData.currentStreak,
+        streakData.lastCompletedDate
+      ),
       maxStreak: streakData.maxStreak || 0,
       lastCompletedDate: streakData.lastCompletedDate,
     };

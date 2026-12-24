@@ -209,7 +209,6 @@ interface UserCardProps {
 }
 
 export default function UserCard({ user }: UserCardProps) {
-  // BUG: Accessing avatar.startsWith without checking if avatar exists
   const avatarUrl = user.avatar.startsWith('http') 
     ? user.avatar 
     : \`/avatars/\${user.avatar}\`;

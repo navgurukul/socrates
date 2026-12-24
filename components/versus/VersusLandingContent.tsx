@@ -19,7 +19,47 @@ import {
 import { Label } from "@/components/ui/label";
 import { Plus, Users, X } from "lucide-react";
 import { createRoom, joinRoom } from "@/lib/actions/versus";
+import { categories } from "@/lib/content/categories";
+import { BATTLE_COUNTS, TIME_LIMITS, VERSUS_MODES } from "@/lib/versus/modes";
 import { DottedGlowBackground } from "@/components/ui/dotted-glow-background";
+
+const ALL_TOPICS = "all";
+
+interface SettingSelectProps {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}
+
+function SettingSelect({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+}: SettingSelectProps) {
+  return (
+    <div className="space-y-1.5 min-w-0">
+      <Label htmlFor={id} className="text-zinc-300">
+        {label}
+      </Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="w-full bg-zinc-800 border-zinc-700">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="bg-zinc-800 border-zinc-700 text-zinc-100">
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 interface VersusLandingContentProps {
   isAuthenticated: boolean;
@@ -32,6 +72,9 @@ export function VersusLandingContent({
   const [createFlipped, setCreateFlipped] = useState(false);
   const [joinFlipped, setJoinFlipped] = useState(false);
   const [joinCode, setJoinCode] = useState("");
+  const [mode, setMode] = useState<string>("1v1");
+  const [category, setCategory] = useState(ALL_TOPICS);
+  const [battleCount, setBattleCount] = useState("1");
   const [timeLimit, setTimeLimit] = useState("600");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +88,12 @@ export function VersusLandingContent({
     setIsLoading(true);
     setError(null);
 
-    const result = await createRoom(undefined, undefined, parseInt(timeLimit));
+    const result = await createRoom({
+      mode,
+      category: category === ALL_TOPICS ? null : category,
+      battleCount: Number(battleCount),
+      timeLimit: Number(timeLimit),
+    });
 
     if ("error" in result) {
       setError(result.error);
@@ -80,7 +128,7 @@ export function VersusLandingContent({
     }
 
     setIsLoading(false);
-    router.push(`/versus/room/${result.room.id}`);
+    router.push(`/versus/room/${result.roomId}`);
   };
 
   return (
@@ -88,7 +136,7 @@ export function VersusLandingContent({
       {/* Action Cards */}
       <div className="flex flex-col md:flex-row gap-8 max-w-5xl mx-auto items-center justify-center">
         {/* Create Room Card */}
-        <div className="relative max-w-md w-full h-[400px] perspective-1000">
+        <div className="relative max-w-md w-full h-[460px] perspective-1000">
           <div
             className={`relative w-full h-full transition-transform duration-700 preserve-3d ${
               createFlipped ? "rotate-y-180" : ""
@@ -118,7 +166,7 @@ export function VersusLandingContent({
 
             {/* Back Side */}
             <div className="absolute inset-0 backface-hidden rotate-y-180">
-              <div className="relative w-full h-[320px] bg-zinc-900 border border-zinc-800 rounded-2xl p-6 flex flex-col overflow-hidden">
+              <div className="relative w-full h-full bg-zinc-900 border border-zinc-800 rounded-2xl p-6 flex flex-col overflow-hidden">
                 <DottedGlowBackground
                   className="pointer-events-none opacity-20"
                   gap={10}
@@ -144,28 +192,57 @@ export function VersusLandingContent({
                   </button>
                 </div>
                 <p className="text-sm text-zinc-400 mb-4">
-                  Configure your match settings and invite friends to join.
+                  Every player gets the same challenge. Fastest fix wins.
                 </p>
 
                 <div className="relative z-10 flex-1 overflow-y-auto min-h-0 -mr-2 pr-2">
                   <div className="space-y-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="time" className="text-zinc-300">
-                        Time Limit
-                      </Label>
-                      <Select value={timeLimit} onValueChange={setTimeLimit}>
-                        <SelectTrigger
-                          id="time"
-                          className="w-full bg-zinc-800 border-zinc-700"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="bg-zinc-800 border-zinc-700">
-                          <SelectItem value="300">5 minutes</SelectItem>
-                          <SelectItem value="600">10 minutes</SelectItem>
-                          <SelectItem value="900">15 minutes</SelectItem>
-                        </SelectContent>
-                      </Select>
+                    <SettingSelect
+                      id="mode"
+                      label="Format"
+                      value={mode}
+                      onChange={setMode}
+                      options={Object.entries(VERSUS_MODES).map(
+                        ([value, { label, description }]) => ({
+                          value,
+                          label: `${label}: ${description}`,
+                        })
+                      )}
+                    />
+                    <SettingSelect
+                      id="category"
+                      label="Topic"
+                      value={category}
+                      onChange={setCategory}
+                      options={[
+                        { value: ALL_TOPICS, label: "All topics" },
+                        ...categories.map((c) => ({
+                          value: c.id,
+                          label: c.label,
+                        })),
+                      ]}
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <SettingSelect
+                        id="battles"
+                        label="Battles"
+                        value={battleCount}
+                        onChange={setBattleCount}
+                        options={BATTLE_COUNTS.map((n) => ({
+                          value: String(n),
+                          label: n === 1 ? "1 battle" : `${n} battles`,
+                        }))}
+                      />
+                      <SettingSelect
+                        id="time"
+                        label="Time limit"
+                        value={timeLimit}
+                        onChange={setTimeLimit}
+                        options={TIME_LIMITS.map((s) => ({
+                          value: String(s),
+                          label: `${s / 60} minutes`,
+                        }))}
+                      />
                     </div>
                   </div>
                 </div>
@@ -193,7 +270,7 @@ export function VersusLandingContent({
         </div>
 
         {/* Join Room Card */}
-        <div className="relative max-w-md w-full h-[400px] perspective-1000">
+        <div className="relative max-w-md w-full h-[460px] perspective-1000">
           <div
             className={`relative w-full h-full transition-transform duration-700 preserve-3d ${
               joinFlipped ? "rotate-y-180" : ""
@@ -222,7 +299,7 @@ export function VersusLandingContent({
 
             {/* Back Side */}
             <div className="absolute inset-0 backface-hidden rotate-y-180">
-              <div className="relative w-full h-[320px] bg-zinc-900 border border-zinc-800 rounded-2xl p-6 flex flex-col overflow-hidden">
+              <div className="relative w-full h-full bg-zinc-900 border border-zinc-800 rounded-2xl p-6 flex flex-col overflow-hidden">
                 <DottedGlowBackground
                   className="pointer-events-none opacity-20"
                   gap={10}

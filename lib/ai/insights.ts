@@ -100,6 +100,7 @@ Examples:
   const result = await streamText({
     model: models.tutor,
     prompt,
+    maxOutputTokens: 256,
   });
 
   // Collect streamed text

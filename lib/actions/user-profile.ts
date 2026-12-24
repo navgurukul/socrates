@@ -1,5 +1,6 @@
 "use server";
 
+import { activeStreak } from "@/lib/streak";
 import { db } from "@/lib/db";
 import {
   users,
@@ -103,7 +104,10 @@ export async function getUserProfile(): Promise<UserProfileData | null> {
         joinedDate: userRecord.createdAt || new Date(),
       },
       streaks: {
-        current: streakData?.currentStreak || 0,
+        current: activeStreak(
+          streakData?.currentStreak,
+          streakData?.lastCompletedDate
+        ),
         max: streakData?.maxStreak || 0,
         lastCompleted: streakData?.lastCompletedDate || null,
       },

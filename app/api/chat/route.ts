@@ -1,6 +1,7 @@
 import { streamText, convertToModelMessages, UIMessage } from "ai";
 import { models } from "@/lib/ai/models";
 import { getCurrentUser } from "@/lib/auth/get-user";
+import { enforceAiRateLimit, readAiBody } from "@/lib/ai/guard";
 import { retrieveUserInsights } from "@/lib/ai/retrieval";
 
 /**
@@ -28,6 +29,16 @@ function extractLastUserMessageText(messages: UIMessage[]): string | undefined {
   return undefined;
 }
 
+interface ChatContext {
+  files?: Record<string, string>;
+  error?: string;
+  review?: { praise: string; critique?: string; tip: string } | null;
+  challengeId?: string;
+}
+
+/** Older turns are dropped so a long conversation keeps working. */
+const MAX_HISTORY_MESSAGES = 30;
+
 // Allow streaming responses up to 30 seconds
 export const maxDuration = 30;
 
@@ -40,8 +51,10 @@ export async function POST(req: Request) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { messages, context } = body;
+    const parsed = await readAiBody(req);
+    if ("response" in parsed) return parsed.response;
+    const messages = parsed.body.messages as UIMessage[];
+    const context = parsed.body.context as ChatContext | undefined;
 
     // Validate message shape before handing to the model
     if (!Array.isArray(messages) || messages.length === 0) {
@@ -50,12 +63,9 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (messages.length > 100) {
-      return Response.json(
-        { error: "Conversation too long" },
-        { status: 413 }
-      );
-    }
+
+    const limited = await enforceAiRateLimit(user.id, "chat");
+    if (limited) return limited;
 
     // Safely access context with fallbacks
     const files = context?.files || {};
@@ -134,7 +144,7 @@ Do not quote these verbatim - weave them naturally into your hints.
     const result = await streamText({
       model: models.tutor,
       system: systemPrompt,
-      messages: convertToModelMessages(messages),
+      messages: convertToModelMessages(messages.slice(-MAX_HISTORY_MESSAGES)),
       maxOutputTokens: 512,
       abortSignal: req.signal,
     });

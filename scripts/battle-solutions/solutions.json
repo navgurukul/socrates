@@ -1,0 +1,233 @@
+{
+  "ml-feature-scaling": {
+    "file": "src/scale.js",
+    "replace": [
+      [
+        "  return mean(values.map((v) => (v - m) ** 2));",
+        "  return Math.sqrt(mean(values.map((v) => (v - m) ** 2)));"
+      ]
+    ]
+  },
+  "ml-train-test-leak": {
+    "file": "src/split.js",
+    "replace": [
+      [
+        "rows.slice(0, rows.length);",
+        "rows.slice(0, rows.length - testSize);"
+      ]
+    ]
+  },
+  "ml-loss-cancels-out": {
+    "file": "src/loss.js",
+    "replace": [
+      [
+        "total += error;",
+        "total += error ** 2;"
+      ]
+    ]
+  },
+  "ml-gradient-uphill": {
+    "file": "src/train.js",
+    "replace": [
+      [
+        "model.weight +=",
+        "model.weight -="
+      ],
+      [
+        "model.bias +=",
+        "model.bias -="
+      ]
+    ]
+  },
+  "ml-knn-far-neighbours": {
+    "file": "src/knn.js",
+    "replace": [
+      [
+        "distance(b.point, point) - distance(a.point, point)",
+        "distance(a.point, point) - distance(b.point, point)"
+      ]
+    ]
+  },
+  "ml-precision-recall": {
+    "file": "src/metrics.js",
+    "replace": [
+      [
+        "precision: truePositives / (truePositives + falseNegatives)",
+        "precision: truePositives / (truePositives + falsePositives)"
+      ],
+      [
+        "recall: truePositives / (truePositives + falsePositives)",
+        "recall: truePositives / (truePositives + falseNegatives)"
+      ]
+    ]
+  },
+  "ml-kmeans-stuck": {
+    "file": "src/kmeans.js",
+    "replace": [
+      [
+        "/ points.length",
+        "/ group.length"
+      ]
+    ]
+  },
+  "ml-perceptron-bias": {
+    "file": "src/neuron.js",
+    "replace": [
+      [
+        "        (w, i) => w + learningRate * error * inputs[i]\n      );\n",
+        "        (w, i) => w + learningRate * error * inputs[i]\n      );\n      neuron.bias += learningRate * error;\n"
+      ]
+    ]
+  },
+  "ml-softmax-nan": {
+    "file": "src/softmax.js",
+    "replace": [
+      [
+        "  const powers = scores.map((score) => Math.exp(score));",
+        "  const highest = Math.max(...scores);\n  const powers = scores.map((score) => Math.exp(score - highest));"
+      ]
+    ]
+  },
+  "ml-backprop-chain-rule": {
+    "file": "src/network.js",
+    "replace": [
+      [
+        "outputDelta * network.outputWeight;",
+        "outputDelta * network.outputWeight * hidden * (1 - hidden);"
+      ]
+    ]
+  },
+  "html-unlinked-labels": {
+    "file": "index.html",
+    "replace": [
+      [
+        "<input name=\"email\"",
+        "<input id=\"email\" name=\"email\""
+      ],
+      [
+        "for=\"pass\"",
+        "for=\"password\""
+      ]
+    ]
+  },
+  "html-form-reloads": {
+    "file": "index.html",
+    "replace": [
+      [
+        "<button id=\"show\">",
+        "<button id=\"show\" type=\"button\">"
+      ],
+      [
+        "type=\"email\" />",
+        "type=\"email\" required />"
+      ]
+    ]
+  },
+  "css-specificity-war": {
+    "file": "src/styles.css",
+    "replace": [
+      [
+        "\n.primary {",
+        "\n#checkout .primary {"
+      ]
+    ]
+  },
+  "css-centre-the-card": {
+    "file": "src/styles.css",
+    "replace": [
+      [
+        ".screen {\n",
+        ".screen {\n  display: flex;\n  min-height: 100vh;\n"
+      ]
+    ]
+  },
+  "js-sorting-numbers": {
+    "file": "src/leaderboard.js",
+    "replace": [
+      [
+        "scores.sort().reverse()",
+        "[...scores].sort((a, b) => b - a)"
+      ]
+    ]
+  },
+  "js-foreach-await": {
+    "file": "src/cart.js",
+    "replace": [
+      [
+        "  let total = 0;\n\n  productIds.forEach(async (id) => {\n    const price = await fetchPrice(id);\n    total += price;\n  });\n\n  return total;",
+        "  const prices = await Promise.all(productIds.map((id) => fetchPrice(id)));\n  return prices.reduce((sum, price) => sum + price, 0);"
+      ]
+    ]
+  },
+  "js-shared-state": {
+    "file": "src/users.js",
+    "replace": [
+      [
+        "return { name, ...defaults };",
+        "return { name, ...structuredClone(defaults) };"
+      ]
+    ]
+  },
+  "sec-comment-xss": {
+    "file": "src/comment.js",
+    "replace": [
+      [
+        "  return text.replace('<', '&lt;').replace('>', '&gt;');",
+        "  return text\n    .replaceAll('&', '&amp;')\n    .replaceAll('<', '&lt;')\n    .replaceAll('>', '&gt;')\n    .replaceAll('\"', '&quot;')\n    .replaceAll(\"'\", '&#39;');"
+      ]
+    ]
+  },
+  "sec-sql-injection": {
+    "file": "src/login.js",
+    "replace": [
+      [
+        "text: `SELECT id FROM users WHERE email = '${email}' AND password_hash = '${passwordHash}'`",
+        "text: 'SELECT id FROM users WHERE email = $1 AND password_hash = $2'"
+      ],
+      [
+        "values: [],",
+        "values: [email, passwordHash],"
+      ]
+    ]
+  },
+  "sec-open-redirect": {
+    "file": "src/redirect.js",
+    "replace": [
+      [
+        "  if (next.startsWith(SITE) || next.startsWith('/')) {\n    return next;\n  }\n  return '/';",
+        "  try {\n    const url = new URL(next, SITE);\n    return url.origin === SITE ? url.pathname + url.search : '/';\n  } catch {\n    return '/';\n  }"
+      ]
+    ]
+  },
+  "button-disabled-incorrectly": {
+    "file": "src/RegistrationForm.tsx",
+    "replace": [
+      [
+        "password !== confirmPassword",
+        "password === confirmPassword"
+      ]
+    ]
+  },
+  "daily-button-disabled-incorrectly": {
+    "file": "src/RegistrationForm.tsx",
+    "replace": [
+      [
+        "password !== confirmPassword",
+        "password === confirmPassword"
+      ]
+    ]
+  },
+  "slow-render": {
+    "file": "src/HeavyList.tsx",
+    "replace": [
+      [
+        "({ items }: { items: any[] }) => {",
+        "React.memo(({ items }: { items: any[] }) => {"
+      ],
+      [
+        "    </div>\n  );\n};",
+        "    </div>\n  );\n});"
+      ]
+    ]
+  }
+}

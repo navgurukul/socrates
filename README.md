@@ -13,14 +13,17 @@ An interactive "LeetCode for Debugging" platform where users fix broken code in 
 
 ## Tech Stack
 
-- **Framework:** Next.js 14+ (App Router)
+- **Framework:** Next.js 15 (App Router)
 - **Language:** TypeScript (Strict mode)
 - **Styling:** Tailwind CSS + shadcn/ui
 - **State Management:** Zustand
 - **Editor:** Monaco Editor
 - **Terminal:** Xterm.js
 - **Sandboxing:** @webcontainer/api
-- **AI:** Vercel AI SDK with Gemini 1.5 Flash
+- **Database:** Neon Postgres (pgvector) with Drizzle ORM
+- **Auth:** Better Auth (GitHub sign-in)
+- **Realtime:** Ably
+- **AI:** Vercel AI SDK with Gemini 2.5 Flash-Lite
 
 ## Getting Started
 
@@ -33,6 +36,26 @@ An interactive "LeetCode for Debugging" platform where users fix broken code in 
 
 ```bash
 pnpm install
+```
+
+### Environment
+
+Create `.env.local` with:
+
+```bash
+DATABASE_URL=                   # Neon pooled connection string
+BETTER_AUTH_SECRET=             # any long random string
+BETTER_AUTH_URL=http://localhost:3000
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+GOOGLE_GENERATIVE_AI_API_KEY=
+ABLY_API_KEY=                   # Versus updates; falls back to polling
+```
+
+Then create the tables:
+
+```bash
+pnpm db:migrate
 ```
 
 ### Development
@@ -73,7 +96,17 @@ Challenges are defined in `lib/content/challenges/`. Each challenge includes:
 - Hidden Vitest test cases for validation
 - Metadata (difficulty, description, hints)
 
-See existing challenges for examples.
+See existing challenges for examples. `lib/content/scaffolds.ts` has short helpers for plain JavaScript and HTML/CSS battles.
+
+Check that every battle fails before the fix, and passes after it when `scripts/battle-solutions/solutions.json` has a solution:
+
+```bash
+pnpm verify:battles
+```
+
+## Versus Modes
+
+Every player in a match gets the same challenges. Formats are defined in `lib/versus/modes.ts` (1 vs 1, 1 vs 4, 4 vs 4, open battle) and topics in `lib/content/categories.ts`. All scores and timing come from the server.
 
 ## Browser Compatibility
 

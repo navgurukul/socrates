@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { WebContainer, WebContainerProcess } from "@webcontainer/api";
 import { Terminal } from "xterm";
-import { Challenge } from "@/lib/content/types";
+import { Challenge, hasDevServer } from "@/lib/content/types";
 import { createLogger } from "@/lib/logger";
 import { CONTAINER } from "@/lib/config/constants";
 
@@ -46,6 +46,22 @@ function buildMountTree(
   return tree;
 }
 
+/** Records which dependencies the current node_modules was installed for. */
+const DEPS_MARKER = "node_modules/.socrates-deps";
+
+function dependencyFingerprint(packageJson: string): string {
+  try {
+    const { dependencies = {}, devDependencies = {} } = JSON.parse(packageJson);
+    return JSON.stringify(
+      Object.entries({ ...dependencies, ...devDependencies }).sort(([a], [b]) =>
+        a.localeCompare(b)
+      )
+    );
+  } catch {
+    return packageJson;
+  }
+}
+
 /**
  * Hook for managing challenge setup and file system preparation
  * Responsibilities:
@@ -62,6 +78,8 @@ export function useChallengeSetup(
   const shouldStartServerRef = useRef<boolean>(false);
   // In-flight npm install process, so it can be killed on unmount.
   const installProcessRef = useRef<WebContainerProcess | null>(null);
+
+  const setupQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const log = useCallback(
     (message: string) => terminal?.writeln(message),
@@ -81,7 +99,7 @@ export function useChallengeSetup(
     }
   }, [instance]);
 
-  const setupChallenge = useCallback(
+  const runSetup = useCallback(
     async (challenge: Challenge): Promise<boolean> => {
       if (!instance || !terminal) {
         logger.error("Cannot setup challenge: instance or terminal not available");
@@ -112,16 +130,17 @@ export function useChallengeSetup(
       const mountTree = buildMountTree(flatFiles);
       await instance.mount(mountTree);
 
-      // 3. Check if dependencies need to be installed
-      let needsInstall = true;
+      // 3. Reuse node_modules only if it was installed for these exact deps.
+      //    Battles don't all declare the same packages.
+      const packageJson = challenge.files["package.json"]?.file?.contents || "";
+      const wantedDeps = dependencyFingerprint(packageJson);
+      let installedDeps: string | null = null;
       try {
-        const dirs = await instance.fs.readdir("node_modules");
-        if (dirs.length > CONTAINER.NODE_MODULES_MIN_DIRS) {
-          needsInstall = false;
-        }
+        installedDeps = await instance.fs.readFile(DEPS_MARKER, "utf-8");
       } catch {
-        needsInstall = true;
+        // Nothing installed yet
       }
+      const needsInstall = installedDeps !== wantedDeps;
 
       if (needsInstall) {
         log("\x1b[33m[System] Installing dependencies...\x1b[0m");
@@ -150,24 +169,29 @@ export function useChallengeSetup(
           log("\r\n\x1b[31m[System] Dependency installation failed.\x1b[0m");
           return false;
         }
+        await instance.fs.writeFile(DEPS_MARKER, wantedDeps);
       } else {
         log("\x1b[32m[System] Environment cached. Skipping install.\x1b[0m");
       }
 
       log("\r\n\x1b[32m[System] Ready to code.\x1b[0m");
 
-      // Check if challenge has dev script (indicates a preview-able app)
-      const hasViteConfig =
-        "vite.config.js" in challenge.files ||
-        "vite.config.ts" in challenge.files;
-      const packageJson = challenge.files["package.json"]?.file?.contents || "";
-      const hasDevScript = packageJson.includes('"dev"');
-
       // Return true if dev server should be started, and cache it
-      shouldStartServerRef.current = hasViteConfig || hasDevScript;
+      shouldStartServerRef.current = hasDevServer(challenge.files);
       return shouldStartServerRef.current;
     },
     [instance, terminal, log, cleanupChallenge]
+  );
+
+  // Setups run one at a time: switching battles mid-install must not start a
+  // second install in the same node_modules.
+  const setupChallenge = useCallback(
+    (challenge: Challenge): Promise<boolean> => {
+      const next = setupQueueRef.current.then(() => runSetup(challenge));
+      setupQueueRef.current = next.catch(() => false);
+      return next;
+    },
+    [runSetup]
   );
 
   // Kill an in-flight install on unmount so it doesn't keep running detached.

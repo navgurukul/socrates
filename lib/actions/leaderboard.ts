@@ -2,7 +2,8 @@
 
 import { db } from "@/lib/db";
 import { users, userStreaks, progress } from "@/lib/db/schema";
-import { desc, eq, countDistinct } from "drizzle-orm";
+import { desc, eq, gte, countDistinct } from "drizzle-orm";
+import { streakCutoffDate } from "@/lib/streak";
 
 export type LeaderboardEntry = {
   userId: string;
@@ -28,6 +29,8 @@ export async function getStreakLeaderboard(
     })
     .from(userStreaks)
     .innerJoin(users, eq(userStreaks.userId, users.id))
+    // Streaks are only written on completion, so hide ones that have lapsed.
+    .where(gte(userStreaks.lastCompletedDate, streakCutoffDate()))
     .orderBy(desc(userStreaks.currentStreak))
     .limit(limit);
 

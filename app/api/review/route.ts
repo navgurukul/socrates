@@ -2,6 +2,7 @@ import { generateObject } from "ai";
 import { z } from "zod";
 import { models } from "@/lib/ai/models";
 import { getCurrentUser } from "@/lib/auth/get-user";
+import { enforceAiRateLimit, readAiBody } from "@/lib/ai/guard";
 
 export const maxDuration = 30;
 
@@ -14,7 +15,9 @@ export async function POST(req: Request) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { code, challengeId } = await req.json();
+    const parsed = await readAiBody(req);
+    if ("response" in parsed) return parsed.response;
+    const { code, challengeId } = parsed.body;
 
     // Validate input shape before iterating
     if (typeof code !== "object" || code === null || Array.isArray(code)) {
@@ -23,6 +26,9 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    const limited = await enforceAiRateLimit(user.id, "review");
+    if (limited) return limited;
 
     // Filter for relevant source files to save tokens/noise
     const codeContext = Object.entries(code as Record<string, string>)
@@ -62,6 +68,7 @@ export async function POST(req: Request) {
         - Do not congratulate them generically. Be specific about the code provided.
       `,
       prompt: codeContext,
+      maxOutputTokens: 512,
     });
 
     return Response.json(object);

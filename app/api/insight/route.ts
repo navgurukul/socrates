@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth/get-user";
+import { enforceAiRateLimit, readAiBody } from "@/lib/ai/guard";
 import { createLearningInsight } from "@/lib/ai/insights";
 import type { DebugTrace } from "@/lib/store/debugTraceStore";
 
@@ -23,8 +24,9 @@ export async function POST(req: Request) {
     }
 
     // 2. Parse request body
-    const body = await req.json();
-    const { challengeId, trace, attemptCount, code } = body as {
+    const parsed = await readAiBody(req);
+    if ("response" in parsed) return parsed.response;
+    const { challengeId, trace, attemptCount, code } = parsed.body as unknown as {
       challengeId: string;
       trace: DebugTrace;
       attemptCount: number;
@@ -40,6 +42,9 @@ export async function POST(req: Request) {
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
+
+    const limited = await enforceAiRateLimit(user.id, "insight");
+    if (limited) return limited;
 
     // 4. Generate and store insight (best-effort)
     const result = await createLearningInsight({

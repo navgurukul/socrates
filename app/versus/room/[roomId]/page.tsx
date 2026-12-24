@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/get-user";
-import { getRoom } from "@/lib/actions/versus";
 import { VersusRoom } from "@/components/versus/VersusRoom";
+import { getRoomState } from "@/lib/actions/versus";
 
 interface Props {
   params: Promise<{ roomId: string }>;
@@ -9,34 +8,10 @@ interface Props {
 
 export default async function VersusRoomPage({ params }: Props) {
   const { roomId } = await params;
-  const user = await getCurrentUser();
+  const state = await getRoomState(roomId);
 
-  if (!user) {
-    redirect("/versus");
-  }
+  // Signed out, unknown room, or not one of its players
+  if ("error" in state) redirect("/versus");
 
-  const result = await getRoom(roomId);
-
-  if ("error" in result) {
-    redirect("/versus");
-  }
-
-  const { room, participants } = result;
-
-  // Check if user is a participant
-  const isParticipant = participants.some((p) => p.userId === user.id);
-  if (!isParticipant) {
-    redirect("/versus");
-  }
-
-  const isHost = room.hostUserId === user.id;
-
-  return (
-    <VersusRoom
-      initialRoom={room}
-      initialParticipants={participants}
-      currentUserId={user.id}
-      isHost={isHost}
-    />
-  );
+  return <VersusRoom initialState={state} />;
 }

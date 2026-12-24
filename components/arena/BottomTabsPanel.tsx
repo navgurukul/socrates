@@ -57,7 +57,7 @@ export const BottomTabsPanel = memo(function BottomTabsPanel({
         forceMount
         className="flex-1 m-0 p-0 overflow-hidden outline-none data-[state=inactive]:hidden"
       >
-        <Terminal key={challengeId} onTerminalReady={onTerminalReady} />
+        <Terminal onTerminalReady={onTerminalReady} />
       </TabsContent>
 
       <TabsContent

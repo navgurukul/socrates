@@ -13,6 +13,7 @@ import {
   unique,
   boolean,
 } from "drizzle-orm/pg-core";
+import type { VersusMode } from "@/lib/versus/modes";
 
 // 1. Users Table
 // Canonical application user. The id was historically the auth provider's UID;
@@ -241,6 +242,22 @@ export const userActivity = pgTable(
   })
 );
 
+// AI request counters, one row per user and endpoint (see lib/ai/guard.ts)
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    endpoint: text("endpoint").notNull(),
+    windowStart: timestamp("window_start").notNull().defaultNow(),
+    count: integer("count").notNull().default(1),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.userId, table.endpoint] }),
+  })
+);
+
 // ============================================
 // VERSUS ARENA (Multiplayer)
 // ============================================
@@ -255,8 +272,11 @@ export const versusRooms = pgTable(
       .references(() => users.id)
       .notNull(),
     joinCode: text("join_code").notNull().unique(), // 6-char code, e.g., "X7J9K2"
-    trackId: text("track_id"), // Scope filter (mutually exclusive with arcId)
-    arcId: text("arc_id"), // Scope filter
+    mode: text("mode").$type<VersusMode>().notNull().default("open"),
+    category: text("category"), // lib/content/categories.ts id; null = any topic
+    battleCount: integer("battle_count").notNull().default(1),
+    trackId: text("track_id"), // Legacy scope filter, replaced by category
+    arcId: text("arc_id"), // Legacy scope filter, replaced by category
     timeLimit: integer("time_limit").notNull().default(600), // seconds (10 min)
     status: text("status")
       .$type<"waiting" | "in_progress" | "finished">()
@@ -288,6 +308,13 @@ export const versusParticipants = pgTable(
       .$type<"joined" | "ready" | "playing" | "finished">()
       .notNull()
       .default("joined"),
+    team: integer("team").notNull().default(0),
+    // Challenge id → ms from match start to the solve, on the server clock
+    solveTimes: jsonb("solve_times")
+      .$type<Record<string, number>>()
+      .notNull()
+      .default({}),
+    // Legacy per-player counters, replaced by solveTimes
     currentChallengeIdx: integer("current_challenge_idx").default(0),
     challengesSolved: integer("challenges_solved").default(0),
     // IDs already credited to this player — prevents double-counting a re-submit

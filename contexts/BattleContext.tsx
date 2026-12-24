@@ -88,6 +88,7 @@ export interface BattleContextValue {
 
   // Preview
   previewUrl: string | null;
+  iframeKey: number;
 
   // Monaco
   monacoInstance: Monaco | null;
@@ -220,6 +221,9 @@ export function BattleProvider({
     // Reset Zustand stores to ensure clean slate for new battle
     resetBattle();
     resetEditor();
+
+    // And don't leave a finished battle behind for the next page
+    return resetBattle;
   }, [challengeId, resetBattle, resetEditor]);
 
   // Setup Challenge & Signal Readiness
@@ -229,9 +233,15 @@ export function BattleProvider({
       // Reset trace and edit state when switching challenges
       resetTrace();
       fileEditStateRef.current = {};
-      setupChallenge(challenge).then(() => {
-        setIsEnvReady(true);
-      });
+      let cancelled = false;
+      setupChallenge(challenge)
+        .then(() => {
+          if (!cancelled) setIsEnvReady(true);
+        })
+        .catch((err) => console.error("Challenge setup failed:", err));
+      return () => {
+        cancelled = true;
+      };
     }
   }, [instance, term, challenge, setupChallenge, resetTrace]);
 
@@ -259,9 +269,13 @@ export function BattleProvider({
     });
     setFileContents(initialFiles);
 
+    // Open the file that needs fixing, not a locked config or test
+    const paths = Object.keys(initialFiles);
     const firstFile =
-      Object.keys(initialFiles).find((f) => f.endsWith(".js")) ||
-      Object.keys(initialFiles)[0];
+      paths.find((path) => {
+        const { readOnly, hidden } = challenge.files[path];
+        return !readOnly && !hidden;
+      }) ?? paths[0];
     setActiveFile(firstFile);
   }, [challenge, challengeLoading, setFileContents, setActiveFile]);
 
@@ -277,7 +291,13 @@ export function BattleProvider({
 
   // Save progress and fetch review when user wins (only once per pass)
   useEffect(() => {
-    if (status === "passed" && !hasHandledPassRef.current) {
+    // `status` can still be the previous battle's on the first render here, so
+    // check the store too: the reset above has already cleared it by now.
+    // Otherwise opening the next battle would mark it as solved.
+    const isPassed =
+      status === "passed" && useBattleStore.getState().status === "passed";
+
+    if (isPassed && !hasHandledPassRef.current) {
       hasHandledPassRef.current = true;
 
       // 🎮 Versus Mode: Just call the callback and skip standard flow
@@ -290,7 +310,6 @@ export function BattleProvider({
       completeTrace();
 
       markSolved(challengeId);
-      setActiveBottomTab(TABS.TUTOR);
 
       // Fetch code review for AITutor (capture fileContents at time of pass)
       const passedCode = fileContents;
@@ -299,8 +318,12 @@ export function BattleProvider({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: passedCode, challengeId }),
       })
-        .then((res) => res.json())
-        .then((data) => setReviewData(data))
+        .then(async (res) => {
+          // Signed-out users get a 401 here: keep the console in view for them.
+          if (!res.ok) return;
+          setReviewData((await res.json()) as ReviewData);
+          setActiveBottomTab(TABS.TUTOR);
+        })
         .catch((err) => console.error("Review fetch failed:", err));
 
       // Save to Cloud (fire-and-forget) with code that passed
@@ -589,6 +612,7 @@ export function BattleProvider({
 
       // Preview
       previewUrl,
+      iframeKey,
 
       // Monaco
       monacoInstance,
@@ -622,6 +646,7 @@ export function BattleProvider({
       activeBottomTab,
       setActiveBottomTab,
       previewUrl,
+      iframeKey,
       monacoInstance,
       setMonacoInstance,
       addEvent,
