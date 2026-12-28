@@ -9,7 +9,8 @@ interface VersusHeaderProps {
   remainingSeconds: number | null;
   solvedCount: number;
   totalBattles: number;
-  onEarlySubmit: () => void;
+  /** Omitted once the player has finished */
+  onEarlySubmit?: () => void;
 }
 
 export function VersusHeader({
@@ -34,7 +35,7 @@ export function VersusHeader({
           <h1 className="text-sm font-bold leading-none text-white">
             Versus Match
           </h1>
-          <span className="text-xs text-zinc-500">Multiplayer Battle</span>
+          <span className="text-xs text-zinc-500">Same challenge for everyone</span>
         </div>
       </div>
 
@@ -72,16 +73,17 @@ export function VersusHeader({
           {remainingSeconds !== null ? formatTime(remainingSeconds) : "--:--"}
         </Badge>
 
-        {/* Early Submit */}
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={onEarlySubmit}
-          className="gap-2 border-zinc-700 hover:bg-zinc-800"
-        >
-          <Flag className="w-4 h-4" />
-          Submit Match
-        </Button>
+        {onEarlySubmit && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={onEarlySubmit}
+            className="gap-2 border-zinc-700 bg-transparent text-zinc-200 hover:bg-zinc-800 hover:text-white"
+          >
+            <Flag className="w-4 h-4" />
+            Finish early
+          </Button>
+        )}
       </div>
     </header>
   );

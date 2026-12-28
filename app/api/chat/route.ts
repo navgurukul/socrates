@@ -1,13 +1,15 @@
 import { streamText, convertToModelMessages, UIMessage } from "ai";
 import { models } from "@/lib/ai/models";
+import { isKnownChallenge } from "@/lib/content/known";
 import { getCurrentUser } from "@/lib/auth/get-user";
+import { enforceAiRateLimit, readAiBody } from "@/lib/ai/guard";
 import { retrieveUserInsights } from "@/lib/ai/retrieval";
 
 /**
  * Extract the text content from the last user message
  * Handles UIMessage structure with parts array
  */
-function extractLastUserMessageText(messages: UIMessage[]): string | undefined {
+function extractLastUserMessageText(messages: Omit<UIMessage, "id">[]): string | undefined {
   const userMessages = messages.filter((m) => m.role === "user");
   if (userMessages.length === 0) return undefined;
 
@@ -28,6 +30,38 @@ function extractLastUserMessageText(messages: UIMessage[]): string | undefined {
   return undefined;
 }
 
+/**
+ * Keep only what the tutor chat uses: text from the user and the assistant.
+ * This is a security boundary. The AI SDK downloads the URL of a file part on
+ * the server, so passing one through would let a user reach internal
+ * addresses, and a "system" message would replace the tutor's rules.
+ */
+function textMessagesOnly(input: unknown): Omit<UIMessage, "id">[] {
+  if (!Array.isArray(input)) return [];
+  return input.flatMap((message) => {
+    const role = message?.role;
+    if (role !== "user" && role !== "assistant") return [];
+    if (!Array.isArray(message.parts)) return [];
+    const parts = message.parts.flatMap((part: unknown) => {
+      const { type, text } = (part ?? {}) as { type?: unknown; text?: unknown };
+      return type === "text" && typeof text === "string" && text.trim()
+        ? [{ type: "text" as const, text }]
+        : [];
+    });
+    return parts.length > 0 ? [{ role, parts }] : [];
+  });
+}
+
+interface ChatContext {
+  files?: Record<string, string>;
+  error?: string;
+  review?: { praise: string; critique?: string; tip: string } | null;
+  challengeId?: string;
+}
+
+/** Older turns are dropped so a long conversation keeps working. */
+const MAX_HISTORY_MESSAGES = 30;
+
 // Allow streaming responses up to 30 seconds
 export const maxDuration = 30;
 
@@ -40,28 +74,29 @@ export async function POST(req: Request) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { messages, context } = body;
+    const parsed = await readAiBody(req);
+    if ("response" in parsed) return parsed.response;
+    const messages = textMessagesOnly(parsed.body.messages);
+    const context = parsed.body.context as ChatContext | undefined;
 
     // Validate message shape before handing to the model
-    if (!Array.isArray(messages) || messages.length === 0) {
+    if (messages.length === 0) {
       return Response.json(
         { error: "Invalid request: messages must be a non-empty array" },
         { status: 400 }
       );
     }
-    if (messages.length > 100) {
-      return Response.json(
-        { error: "Conversation too long" },
-        { status: 413 }
-      );
-    }
+
+    const limited = await enforceAiRateLimit(user.id, "chat");
+    if (limited) return limited;
 
     // Safely access context with fallbacks
     const files = context?.files || {};
     const error = context?.error || "No error yet";
     const review = context?.review || null;
-    const challengeId = context?.challengeId || null;
+    const challengeId = isKnownChallenge(context?.challengeId)
+      ? context.challengeId
+      : null;
 
     // 🧠 Memory Loop: Retrieve user insights for personalized guidance
     let userInsightsContext = "";
@@ -134,7 +169,7 @@ Do not quote these verbatim - weave them naturally into your hints.
     const result = await streamText({
       model: models.tutor,
       system: systemPrompt,
-      messages: convertToModelMessages(messages),
+      messages: convertToModelMessages(messages.slice(-MAX_HISTORY_MESSAGES)),
       maxOutputTokens: 512,
       abortSignal: req.signal,
     });

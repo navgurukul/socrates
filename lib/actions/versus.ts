@@ -1,816 +1,547 @@
 "use server";
 
+import { randomInt } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { getCurrentUser } from "@/lib/auth/get-user";
+import { getCategory, getCategoryBattleIds } from "@/lib/content/categories";
 import { db } from "@/lib/db";
 import {
   users,
-  versusRooms,
+  userVersusStats,
   versusParticipants,
   versusResults,
-  userVersusStats,
+  versusRooms,
 } from "@/lib/db/schema";
-import { getCurrentUser } from "@/lib/auth/get-user";
-import { eq, and, desc, sql } from "drizzle-orm";
-import { getAllBattlesMeta } from "@/lib/content/registry";
+import { isOverLimit } from "@/lib/rate-limit";
+import {
+  BATTLE_COUNTS,
+  TIME_LIMITS,
+  VERSUS_MODES,
+  findOpenTeam,
+  isVersusMode,
+  startBlocker,
+  type VersusMode,
+} from "@/lib/versus/modes";
+import { rankPlayers } from "@/lib/versus/ranking";
 
 // ============================================
 // TYPES
 // ============================================
 
-export type VersusRoom = {
-  id: string;
-  hostUserId: string;
-  joinCode: string;
-  trackId: string | null;
-  arcId: string | null;
-  timeLimit: number;
-  status: "waiting" | "in_progress" | "finished";
-  challengePool: string[] | null;
-  startedAt: Date | null;
-  finishedAt: Date | null;
-  createdAt: Date | null;
-};
-
-export type VersusParticipant = {
-  roomId: string;
+export interface VersusPlayer {
   userId: string;
   username: string;
   avatarUrl: string | null;
+  team: number;
   status: "joined" | "ready" | "playing" | "finished";
-  challengesSolved: number;
-  totalTimeMs: number;
-  joinedAt: Date | null;
-};
-
-export type VersusRanking = {
-  userId: string;
-  username: string;
-  avatarUrl: string | null;
+  /** Challenges this player solved themselves */
+  ownSolved: number;
+  /** Rank and score of the player's side (team, or the player alone) */
+  rank: number;
   solved: number;
   totalTimeMs: number;
-  rank: number;
-};
+}
+
+/** Everything the room UI needs. Always computed on the server. */
+export interface VersusRoomState {
+  roomId: string;
+  joinCode: string;
+  mode: VersusMode;
+  category: string | null;
+  battleCount: number;
+  timeLimit: number;
+  status: "waiting" | "in_progress" | "finished";
+  hostUserId: string;
+  challengePool: string[];
+  /** Milliseconds left on the server's clock; null unless in progress */
+  remainingMs: number | null;
+  players: VersusPlayer[];
+  me: { userId: string; status: VersusPlayer["status"]; solvedIds: string[] };
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Room = typeof versusRooms.$inferSelect;
+type ActionResult = { success: true } | { error: string };
+
+/** Allowance for a solve that was in flight when the timer ran out. */
+const SUBMIT_GRACE_MS = 3000;
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// ============================================
+// HELPERS
+// ============================================
+
+function generateJoinCode(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // No I, O, 0, 1
+  return Array.from({ length: 6 }, () => chars[randomInt(chars.length)]).join(
+    ""
+  );
+}
+
+function pickRandom<T>(items: T[], count: number): T[] {
+  const pool = [...items];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+function elapsedMs(room: Room): number {
+  return room.startedAt ? Date.now() - room.startedAt.getTime() : 0;
+}
+
+/**
+ * Run a room change as the current user, with the room row locked so changes to
+ * one room never interleave. Returning a string reports it as the error.
+ */
+async function changeRoom(
+  roomId: string,
+  label: string,
+  change: (
+    tx: Tx,
+    room: Room,
+    me: typeof versusParticipants.$inferSelect
+  ) => Promise<string | void>
+): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Unauthorized" };
+  if (!UUID.test(roomId)) return { error: "Room not found" };
+
+  try {
+    const error = await db.transaction(async (tx) => {
+      const [room] = await tx
+        .select()
+        .from(versusRooms)
+        .where(eq(versusRooms.id, roomId))
+        .for("update");
+      if (!room) return "Room not found";
+
+      const me = await tx.query.versusParticipants.findFirst({
+        where: and(
+          eq(versusParticipants.roomId, roomId),
+          eq(versusParticipants.userId, user.id)
+        ),
+      });
+      if (!me) return "You are not in this room";
+
+      return change(tx, room, me);
+    });
+    return error ? { error } : { success: true };
+  } catch (error) {
+    console.error(`[Versus] ${label} failed:`, error);
+    return { error: `Failed to ${label}` };
+  }
+}
+
+async function updateMe(
+  tx: Tx,
+  me: typeof versusParticipants.$inferSelect,
+  values: Partial<typeof versusParticipants.$inferInsert>
+) {
+  await tx
+    .update(versusParticipants)
+    .set(values)
+    .where(
+      and(
+        eq(versusParticipants.roomId, me.roomId),
+        eq(versusParticipants.userId, me.userId)
+      )
+    );
+}
+
+/**
+ * Record results once time is up or nobody is still playing. The caller must
+ * hold the room lock, which makes this run at most once per room.
+ */
+async function finalizeIfOver(tx: Tx, room: Room): Promise<void> {
+  if (room.status !== "in_progress") return;
+
+  const participants = await tx.query.versusParticipants.findMany({
+    where: eq(versusParticipants.roomId, room.id),
+  });
+  const timeUp = elapsedMs(room) >= room.timeLimit * 1000 + SUBMIT_GRACE_MS;
+  if (!timeUp && participants.some((p) => p.status === "playing")) return;
+
+  for (const player of rankPlayers(room.mode, participants)) {
+    const ownSolved = Object.keys(player.solveTimes).length;
+    // Nobody wins a match in which nothing was solved
+    const won = player.rank === 1 && player.solved > 0 ? 1 : 0;
+
+    await tx.insert(versusResults).values({
+      roomId: room.id,
+      userId: player.userId,
+      rank: player.rank,
+      challengesSolved: player.solved,
+      totalTimeMs: player.totalTimeMs,
+    });
+    await tx
+      .insert(userVersusStats)
+      .values({
+        userId: player.userId,
+        totalWins: won,
+        totalMatches: 1,
+        totalChallengesSolved: ownSolved,
+      })
+      .onConflictDoUpdate({
+        target: userVersusStats.userId,
+        set: {
+          totalWins: sql`${userVersusStats.totalWins} + ${won}`,
+          totalMatches: sql`${userVersusStats.totalMatches} + 1`,
+          totalChallengesSolved: sql`${userVersusStats.totalChallengesSolved} + ${ownSolved}`,
+          updatedAt: new Date(),
+        },
+      });
+  }
+
+  await tx
+    .update(versusRooms)
+    .set({ status: "finished", finishedAt: new Date() })
+    .where(eq(versusRooms.id, room.id));
+  await tx
+    .update(versusParticipants)
+    .set({ status: "finished" })
+    .where(eq(versusParticipants.roomId, room.id));
+}
 
 // ============================================
 // ROOM MANAGEMENT
 // ============================================
 
-/**
- * Generate a random 6-character join code
- */
-function generateJoinCode(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Omit confusing chars (I, O, 0, 1)
-  let code = "";
-  for (let i = 0; i < 6; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return code;
-}
-
-/**
- * Fisher-Yates shuffle algorithm
- */
-function shuffleArray<T>(array: T[]): T[] {
-  const shuffled = [...array];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled;
-}
-
-/**
- * Create a new versus room
- */
-export async function createRoom(
-  trackId?: string,
-  arcId?: string,
-  timeLimit: number = 600
-): Promise<{ roomId: string; joinCode: string } | { error: string }> {
+export async function createRoom(options: {
+  mode: string;
+  category: string | null;
+  battleCount: number;
+  timeLimit: number;
+}): Promise<{ roomId: string } | { error: string }> {
   const user = await getCurrentUser();
+  if (!user) return { error: "Unauthorized" };
 
-  if (!user) {
-    return { error: "Unauthorized" };
+  const { mode, category, battleCount, timeLimit } = options;
+  if (
+    !isVersusMode(mode) ||
+    (category !== null && !getCategory(category)) ||
+    !BATTLE_COUNTS.some((n) => n === battleCount) ||
+    !TIME_LIMITS.some((n) => n === timeLimit)
+  ) {
+    return { error: "Invalid match settings" };
+  }
+
+  if (await isOverLimit(user.id, "create-room")) {
+    return { error: "Too many rooms. Please try again later." };
   }
 
   try {
-    // Generate unique join code (retry if collision)
-    let joinCode = generateJoinCode();
-    let attempts = 0;
-    while (attempts < 10) {
-      const existing = await db.query.versusRooms.findFirst({
-        where: eq(versusRooms.joinCode, joinCode),
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const roomId = await db.transaction(async (tx) => {
+        const [room] = await tx
+          .insert(versusRooms)
+          .values({
+            hostUserId: user.id,
+            joinCode: generateJoinCode(),
+            mode,
+            category,
+            battleCount,
+            timeLimit,
+          })
+          .onConflictDoNothing({ target: versusRooms.joinCode })
+          .returning();
+        if (!room) return null; // Join code already taken
+
+        await tx
+          .insert(versusParticipants)
+          .values({ roomId: room.id, userId: user.id, team: 0 });
+        return room.id;
       });
-      if (!existing) break;
-      joinCode = generateJoinCode();
-      attempts++;
+      if (roomId) return { roomId };
     }
-
-    if (attempts >= 10) {
-      return { error: "Failed to generate unique join code" };
-    }
-
-    // Create room
-    const [room] = await db
-      .insert(versusRooms)
-      .values({
-        hostUserId: user.id,
-        joinCode,
-        trackId: trackId || null,
-        arcId: arcId || null,
-        timeLimit,
-        status: "waiting",
-      })
-      .returning();
-
-    // Add host as first participant
-    await db.insert(versusParticipants).values({
-      roomId: room.id,
-      userId: user.id,
-      status: "joined",
-    });
-
-    return { roomId: room.id, joinCode: room.joinCode };
+    return { error: "Failed to generate unique join code" };
   } catch (error) {
-    console.error("Error creating room:", error);
+    console.error("[Versus] create room failed:", error);
     return { error: "Failed to create room" };
   }
 }
 
-/**
- * Join an existing room by code
- */
-export async function joinRoom(joinCode: string): Promise<
-  | {
-      room: VersusRoom;
-      participants: VersusParticipant[];
-    }
-  | { error: string }
-> {
+export async function joinRoom(
+  joinCode: string
+): Promise<{ roomId: string } | { error: string }> {
   const user = await getCurrentUser();
-
-  if (!user) {
-    return { error: "Unauthorized" };
+  if (!user) return { error: "Unauthorized" };
+  if (await isOverLimit(user.id, "join-room")) {
+    return { error: "Too many attempts. Please try again later." };
   }
 
   try {
-    // Find room by code
-    const room = await db.query.versusRooms.findFirst({
-      where: eq(versusRooms.joinCode, joinCode.toUpperCase()),
-    });
-
-    if (!room) {
-      return { error: "Room not found" };
-    }
-
-    if (room.status !== "waiting") {
-      return { error: "Room is no longer accepting players" };
-    }
-
-    // Add to room if not already a participant. Lock the room row so the
-    // capacity check and insert are serialized — no 5th player can slip in.
-    const capacityResult = await db.transaction(async (tx) => {
-      await tx
-        .select({ id: versusRooms.id })
+    return await db.transaction(async (tx) => {
+      const [room] = await tx
+        .select()
         .from(versusRooms)
-        .where(eq(versusRooms.id, room.id))
+        .where(eq(versusRooms.joinCode, String(joinCode).trim().toUpperCase()))
         .for("update");
+      if (!room) return { error: "Room not found" };
 
-      const existingParticipant = await tx.query.versusParticipants.findFirst({
-        where: and(
-          eq(versusParticipants.roomId, room.id),
-          eq(versusParticipants.userId, user.id)
-        ),
+      const participants = await tx.query.versusParticipants.findMany({
+        where: eq(versusParticipants.roomId, room.id),
       });
-
-      if (existingParticipant) return { ok: true as const };
-
-      const [{ count }] = await tx
-        .select({ count: sql<number>`count(*)` })
-        .from(versusParticipants)
-        .where(eq(versusParticipants.roomId, room.id));
-
-      if (Number(count) >= 4) {
-        return { ok: false as const, error: "Room is full" };
+      // Coming back to a room you're already in is always fine
+      if (participants.some((p) => p.userId === user.id)) {
+        return { roomId: room.id };
+      }
+      if (room.status !== "waiting") {
+        return { error: "Room is no longer accepting players" };
       }
 
-      await tx.insert(versusParticipants).values({
-        roomId: room.id,
-        userId: user.id,
-        status: "joined",
-      });
-      return { ok: true as const };
+      const team = findOpenTeam(
+        room.mode,
+        participants.map((p) => p.team)
+      );
+      if (team === null) return { error: "Room is full" };
+
+      await tx
+        .insert(versusParticipants)
+        .values({ roomId: room.id, userId: user.id, team });
+      return { roomId: room.id };
     });
-
-    if (!capacityResult.ok) {
-      return { error: capacityResult.error };
-    }
-
-    // Fetch all participants with user info
-    const participants = await db
-      .select({
-        roomId: versusParticipants.roomId,
-        userId: versusParticipants.userId,
-        username: users.name,
-        avatarUrl: users.avatarUrl,
-        status: versusParticipants.status,
-        challengesSolved: versusParticipants.challengesSolved,
-        totalTimeMs: versusParticipants.totalTimeMs,
-        joinedAt: versusParticipants.joinedAt,
-      })
-      .from(versusParticipants)
-      .innerJoin(users, eq(versusParticipants.userId, users.id))
-      .where(eq(versusParticipants.roomId, room.id));
-
-    return {
-      room: room as VersusRoom,
-      participants: participants.map((p) => ({
-        roomId: p.roomId,
-        userId: p.userId,
-        username: p.username || "Anonymous",
-        avatarUrl: p.avatarUrl,
-        status: p.status as VersusParticipant["status"],
-        challengesSolved: p.challengesSolved || 0,
-        totalTimeMs: Number(p.totalTimeMs || 0),
-        joinedAt: p.joinedAt,
-      })),
-    };
   } catch (error) {
-    console.error("Error joining room:", error);
+    console.error("[Versus] join room failed:", error);
     return { error: "Failed to join room" };
   }
 }
 
 /**
- * Get room data by ID
+ * Current state of a room, for its participants only. Closes the match first if
+ * its time has run out, so results never depend on a client reporting the end.
  */
-export async function getRoom(roomId: string): Promise<
-  | {
-      room: VersusRoom;
-      participants: VersusParticipant[];
-    }
-  | { error: string }
-> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    return { error: "Unauthorized" };
-  }
-
-  try {
-    const room = await db.query.versusRooms.findFirst({
-      where: eq(versusRooms.id, roomId),
-    });
-
-    if (!room) {
-      return { error: "Room not found" };
-    }
-
-    // Fetch all participants with user info
-    const participants = await db
-      .select({
-        roomId: versusParticipants.roomId,
-        userId: versusParticipants.userId,
-        username: users.name,
-        avatarUrl: users.avatarUrl,
-        status: versusParticipants.status,
-        challengesSolved: versusParticipants.challengesSolved,
-        totalTimeMs: versusParticipants.totalTimeMs,
-        joinedAt: versusParticipants.joinedAt,
-      })
-      .from(versusParticipants)
-      .innerJoin(users, eq(versusParticipants.userId, users.id))
-      .where(eq(versusParticipants.roomId, room.id));
-
-    return {
-      room: room as VersusRoom,
-      participants: participants.map((p) => ({
-        roomId: p.roomId,
-        userId: p.userId,
-        username: p.username || "Anonymous",
-        avatarUrl: p.avatarUrl,
-        status: p.status as VersusParticipant["status"],
-        challengesSolved: p.challengesSolved || 0,
-        totalTimeMs: Number(p.totalTimeMs || 0),
-        joinedAt: p.joinedAt,
-      })),
-    };
-  } catch (error) {
-    console.error("Error getting room:", error);
-    return { error: "Failed to get room" };
-  }
-}
-
-/**
- * Leave a room
- */
-export async function leaveRoom(
+export async function getRoomState(
   roomId: string
-): Promise<{ success: true } | { error: string }> {
+): Promise<VersusRoomState | { error: string }> {
   const user = await getCurrentUser();
-
-  if (!user) {
-    return { error: "Unauthorized" };
-  }
+  if (!user) return { error: "Unauthorized" };
+  if (!UUID.test(roomId)) return { error: "Room not found" };
 
   try {
-    // Remove participant
-    await db
-      .delete(versusParticipants)
-      .where(
-        and(
-          eq(versusParticipants.roomId, roomId),
-          eq(versusParticipants.userId, user.id)
-        )
-      );
+    const findRoom = () =>
+      db.query.versusRooms.findFirst({ where: eq(versusRooms.id, roomId) });
 
-    // Check if room is now empty or needs new host
-    const room = await db.query.versusRooms.findFirst({
-      where: eq(versusRooms.id, roomId),
-    });
+    let room = await findRoom();
+    if (!room) return { error: "Room not found" };
 
-    if (room && room.hostUserId === user.id) {
-      // Find oldest remaining participant to make host
-      const remainingParticipants = await db
-        .select()
-        .from(versusParticipants)
-        .where(eq(versusParticipants.roomId, roomId))
-        .orderBy(versusParticipants.joinedAt)
-        .limit(1);
-
-      if (remainingParticipants.length > 0) {
-        // Transfer host
-        await db
-          .update(versusRooms)
-          .set({ hostUserId: remainingParticipants[0].userId })
-          .where(eq(versusRooms.id, roomId));
-      } else {
-        // Delete empty room
-        await db.delete(versusRooms).where(eq(versusRooms.id, roomId));
-      }
-    }
-
-    return { success: true };
-  } catch (error) {
-    console.error("Error leaving room:", error);
-    return { error: "Failed to leave room" };
-  }
-}
-
-/**
- * Toggle ready status
- */
-export async function toggleReady(
-  roomId: string
-): Promise<{ isReady: boolean } | { error: string }> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    return { error: "Unauthorized" };
-  }
-
-  try {
-    const participant = await db.query.versusParticipants.findFirst({
+    const isParticipant = await db.query.versusParticipants.findFirst({
       where: and(
         eq(versusParticipants.roomId, roomId),
         eq(versusParticipants.userId, user.id)
       ),
     });
+    if (!isParticipant) return { error: "You are not in this room" };
 
-    if (!participant) {
-      return { error: "Not in this room" };
+    if (
+      room.status === "in_progress" &&
+      elapsedMs(room) >= room.timeLimit * 1000 + SUBMIT_GRACE_MS
+    ) {
+      await changeRoom(roomId, "finish match", finalizeIfOver);
+      room = await findRoom();
+      if (!room) return { error: "Room not found" };
     }
 
-    const newStatus = participant.status === "ready" ? "joined" : "ready";
+    const rows = await db
+      .select({
+        userId: versusParticipants.userId,
+        username: users.name,
+        avatarUrl: users.avatarUrl,
+        team: versusParticipants.team,
+        status: versusParticipants.status,
+        solveTimes: versusParticipants.solveTimes,
+      })
+      .from(versusParticipants)
+      .innerJoin(users, eq(versusParticipants.userId, users.id))
+      .where(eq(versusParticipants.roomId, roomId))
+      .orderBy(versusParticipants.joinedAt);
 
-    await db
-      .update(versusParticipants)
-      .set({ status: newStatus })
+    const me = rows.find((r) => r.userId === user.id);
+    if (!me) return { error: "You are not in this room" };
+
+    return {
+      roomId: room.id,
+      joinCode: room.joinCode,
+      mode: room.mode,
+      category: room.category,
+      battleCount: room.battleCount,
+      timeLimit: room.timeLimit,
+      status: room.status,
+      hostUserId: room.hostUserId,
+      challengePool: room.challengePool ?? [],
+      remainingMs:
+        room.status === "in_progress"
+          ? Math.max(0, room.timeLimit * 1000 - elapsedMs(room))
+          : null,
+      players: rankPlayers(room.mode, rows).map(
+        ({ solveTimes, username, ...player }) => ({
+          ...player,
+          username: username || "Anonymous",
+          ownSolved: Object.keys(solveTimes).length,
+        })
+      ),
+      me: {
+        userId: user.id,
+        status: me.status,
+        solvedIds: Object.keys(me.solveTimes),
+      },
+    };
+  } catch (error) {
+    console.error("[Versus] get room failed:", error);
+    return { error: "Failed to load room" };
+  }
+}
+
+export async function leaveRoom(roomId: string): Promise<ActionResult> {
+  return changeRoom(roomId, "leave room", async (tx, room, me) => {
+    if (room.status !== "waiting") return "The match has already started";
+
+    await tx
+      .delete(versusParticipants)
       .where(
         and(
           eq(versusParticipants.roomId, roomId),
-          eq(versusParticipants.userId, user.id)
+          eq(versusParticipants.userId, me.userId)
         )
       );
+    if (room.hostUserId !== me.userId) return;
 
-    return { isReady: newStatus === "ready" };
-  } catch (error) {
-    console.error("Error toggling ready:", error);
-    return { error: "Failed to toggle ready status" };
-  }
+    // Hand the room to whoever joined next, or close it if it's empty
+    const next = await tx.query.versusParticipants.findFirst({
+      where: eq(versusParticipants.roomId, roomId),
+      orderBy: versusParticipants.joinedAt,
+    });
+    if (next) {
+      await tx
+        .update(versusRooms)
+        .set({ hostUserId: next.userId })
+        .where(eq(versusRooms.id, roomId));
+    } else {
+      await tx.delete(versusRooms).where(eq(versusRooms.id, roomId));
+    }
+  });
+}
+
+export async function toggleReady(roomId: string): Promise<ActionResult> {
+  return changeRoom(roomId, "change ready status", async (tx, room, me) => {
+    if (room.status !== "waiting") return "The match has already started";
+    await updateMe(tx, me, {
+      status: me.status === "ready" ? "joined" : "ready",
+    });
+  });
+}
+
+export async function switchTeam(
+  roomId: string,
+  team: number
+): Promise<ActionResult> {
+  return changeRoom(roomId, "switch team", async (tx, room, me) => {
+    if (room.status !== "waiting") return "The match has already started";
+
+    const size: number | undefined = VERSUS_MODES[room.mode].teams[team];
+    if (size === undefined) return "No such team";
+
+    const members = await tx.query.versusParticipants.findMany({
+      where: and(
+        eq(versusParticipants.roomId, roomId),
+        eq(versusParticipants.team, team)
+      ),
+    });
+    if (members.length >= size) return "That team is full";
+    await updateMe(tx, me, { team, status: "joined" });
+  });
 }
 
 // ============================================
 // MATCH LIFECYCLE
 // ============================================
 
-/**
- * Start match (host only)
- */
-export async function startMatch(
-  roomId: string
-): Promise<{ challengePool: string[] } | { error: string }> {
-  const user = await getCurrentUser();
+/** Start the match (host only). Everyone gets the same challenges. */
+export async function startMatch(roomId: string): Promise<ActionResult> {
+  return changeRoom(roomId, "start match", async (tx, room, me) => {
+    if (room.hostUserId !== me.userId) return "Only the host can start";
+    if (room.status !== "waiting") return "The match has already started";
 
-  if (!user) {
-    return { error: "Unauthorized" };
-  }
-
-  try {
-    const room = await db.query.versusRooms.findFirst({
-      where: eq(versusRooms.id, roomId),
-    });
-
-    if (!room) {
-      return { error: "Room not found" };
-    }
-
-    if (room.hostUserId !== user.id) {
-      return { error: "Only host can start match" };
-    }
-
-    if (room.status !== "waiting") {
-      return { error: "Match already started" };
-    }
-
-    // Check all participants are ready
-    const participants = await db.query.versusParticipants.findMany({
+    const participants = await tx.query.versusParticipants.findMany({
       where: eq(versusParticipants.roomId, roomId),
     });
-
-    // A versus match needs at least two players.
-    if (participants.length < 2) {
-      return { error: "Need at least 2 players to start" };
-    }
-
-    const allReady = participants.every(
-      (p) => p.status === "ready" || p.userId === user.id
+    const blocker = startBlocker(
+      room.mode,
+      participants.map((p) => ({
+        team: p.team,
+        ready: p.status === "ready" || p.userId === room.hostUserId,
+      }))
     );
-    if (!allReady) {
-      return { error: "All participants must be ready" };
-    }
+    if (blocker) return blocker;
 
-    // Generate challenge pool
-    const allBattles = getAllBattlesMeta();
-    let filteredBattles = allBattles;
+    const challengePool = pickRandom(
+      getCategoryBattleIds(room.category),
+      room.battleCount
+    );
+    if (challengePool.length === 0) return "No battles in this category yet";
 
-    if (room.arcId) {
-      filteredBattles = allBattles.filter((b) => b.arcId === room.arcId);
-    } else if (room.trackId) {
-      filteredBattles = allBattles.filter((b) => b.trackId === room.trackId);
-    }
-
-    if (filteredBattles.length === 0) {
-      return { error: "No battles available for selected scope" };
-    }
-
-    // Shuffle and take up to 15
-    const shuffled = shuffleArray(filteredBattles);
-    const pool = shuffled.slice(0, Math.min(15, shuffled.length));
-    const challengePool = pool.map((b) => b.id);
-
-    // Update room status
-    await db
+    await tx
       .update(versusRooms)
-      .set({
-        status: "in_progress",
-        challengePool,
-        startedAt: new Date(),
-      })
+      .set({ status: "in_progress", challengePool, startedAt: new Date() })
       .where(eq(versusRooms.id, roomId));
-
-    // Update all participants to playing
-    await db
+    await tx
       .update(versusParticipants)
       .set({ status: "playing" })
       .where(eq(versusParticipants.roomId, roomId));
-
-    return { challengePool };
-  } catch (error) {
-    console.error("Error starting match:", error);
-    return { error: "Failed to start match" };
-  }
+  });
 }
 
-/**
- * Submit challenge result
- */
+/** Credit a solve. Timing comes from the server clock, never the client. */
 export async function submitChallengeResult(
   roomId: string,
-  challengeId: string,
-  completionTimeMs: number
-): Promise<{ rankings: VersusRanking[] } | { error: string }> {
-  const user = await getCurrentUser();
+  challengeId: string
+): Promise<ActionResult> {
+  return changeRoom(roomId, "submit result", async (tx, room, me) => {
+    const elapsed = elapsedMs(room);
+    const limit = room.timeLimit * 1000;
+    if (room.status !== "in_progress" || elapsed > limit + SUBMIT_GRACE_MS) {
+      return "The match is over";
+    }
+    if (me.status !== "playing") return "You have already finished";
+    const pool = room.challengePool ?? [];
+    if (!pool.includes(challengeId)) return "Challenge not in this match";
+    if (Object.hasOwn(me.solveTimes, challengeId)) return;
 
-  if (!user) {
-    return { error: "Unauthorized" };
-  }
-
-  try {
-    const room = await db.query.versusRooms.findFirst({
-      where: eq(versusRooms.id, roomId),
+    await updateMe(tx, me, {
+      solveTimes: { ...me.solveTimes, [challengeId]: Math.min(elapsed, limit) },
     });
 
-    if (!room || room.status !== "in_progress") {
-      return { error: "Match not in progress" };
-    }
-
-    // Verify challenge is in pool
-    if (!room.challengePool?.includes(challengeId)) {
-      return { error: "Challenge not in pool" };
-    }
-
-    // Clamp client-supplied timing to the match window — can't be negative or
-    // larger than the room's time limit, which caps score forgery.
-    const safeTimeMs = Math.max(
-      0,
-      Math.min(Number(completionTimeMs) || 0, room.timeLimit * 1000)
-    );
-
-    // Credit the solve atomically, guarding against non-participants and
-    // duplicate submissions of the same challenge.
-    await db.transaction(async (tx) => {
-      const [participant] = await tx
-        .select()
-        .from(versusParticipants)
-        .where(
-          and(
-            eq(versusParticipants.roomId, roomId),
-            eq(versusParticipants.userId, user.id)
-          )
-        )
-        .for("update");
-
-      if (!participant || participant.status !== "playing") {
-        throw new Error("NOT_A_PLAYER");
-      }
-
-      const solved = participant.solvedChallenges ?? [];
-      if (solved.includes(challengeId)) {
-        // Already credited — no-op, keeps scores honest on retries.
-        return;
-      }
-
-      await tx
-        .update(versusParticipants)
-        .set({
-          challengesSolved: sql`${versusParticipants.challengesSolved} + 1`,
-          totalTimeMs: sql`${versusParticipants.totalTimeMs} + ${safeTimeMs}`,
-          solvedChallenges: [...solved, challengeId],
-        })
-        .where(
-          and(
-            eq(versusParticipants.roomId, roomId),
-            eq(versusParticipants.userId, user.id)
-          )
-        );
+    // Once a side has every challenge, all of its players are done
+    const participants = await tx.query.versusParticipants.findMany({
+      where: eq(versusParticipants.roomId, roomId),
     });
-
-    // Calculate and return current rankings
-    const rankings = await calculateRankings(roomId);
-    return { rankings };
-  } catch (error) {
-    if (error instanceof Error && error.message === "NOT_A_PLAYER") {
-      return { error: "You are not an active player in this match" };
-    }
-    console.error("Error submitting result:", error);
-    return { error: "Failed to submit result" };
-  }
-}
-
-/**
- * Calculate current rankings for a room
- */
-async function calculateRankings(roomId: string): Promise<VersusRanking[]> {
-  const participants = await db
-    .select({
-      userId: versusParticipants.userId,
-      username: users.name,
-      avatarUrl: users.avatarUrl,
-      solved: versusParticipants.challengesSolved,
-      totalTimeMs: versusParticipants.totalTimeMs,
-    })
-    .from(versusParticipants)
-    .innerJoin(users, eq(versusParticipants.userId, users.id))
-    .where(eq(versusParticipants.roomId, roomId))
-    .orderBy(
-      desc(versusParticipants.challengesSolved),
-      versusParticipants.totalTimeMs
-    );
-
-  return participants.map((p, index) => ({
-    userId: p.userId,
-    username: p.username || "Anonymous",
-    avatarUrl: p.avatarUrl,
-    solved: p.solved || 0,
-    totalTimeMs: Number(p.totalTimeMs || 0),
-    rank: index + 1,
-  }));
-}
-
-/**
- * Submit match early (lock in current score)
- */
-export async function submitMatch(
-  roomId: string
-): Promise<{ success: true } | { error: string }> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    return { error: "Unauthorized" };
-  }
-
-  try {
-    // Mark participant as finished
-    await db
-      .update(versusParticipants)
-      .set({ status: "finished" })
-      .where(
-        and(
-          eq(versusParticipants.roomId, roomId),
-          eq(versusParticipants.userId, user.id)
-        )
-      );
-
-    return { success: true };
-  } catch (error) {
-    console.error("Error submitting match:", error);
-    return { error: "Failed to submit match" };
-  }
-}
-
-/**
- * Finish match (called when time expires or all done)
- */
-export async function finishMatch(
-  roomId: string
-): Promise<{ finalResults: VersusRanking[] } | { error: string }> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    return { error: "Unauthorized" };
-  }
-
-  try {
-    const room = await db.query.versusRooms.findFirst({
-      where: eq(versusRooms.id, roomId),
-    });
-
-    if (!room) {
-      return { error: "Room not found" };
-    }
-
-    if (room.status === "finished") {
-      // Already finished, just return results
-      const results = await db
-        .select({
-          userId: versusResults.userId,
-          username: users.name,
-          avatarUrl: users.avatarUrl,
-          solved: versusResults.challengesSolved,
-          totalTimeMs: versusResults.totalTimeMs,
-          rank: versusResults.rank,
-        })
-        .from(versusResults)
-        .innerJoin(users, eq(versusResults.userId, users.id))
-        .where(eq(versusResults.roomId, roomId))
-        .orderBy(versusResults.rank);
-
-      return {
-        finalResults: results.map((r) => ({
-          userId: r.userId,
-          username: r.username || "Anonymous",
-          avatarUrl: r.avatarUrl,
-          solved: r.solved,
-          totalTimeMs: Number(r.totalTimeMs),
-          rank: r.rank,
-        })),
-      };
-    }
-
-    // Calculate final rankings
-    const rankings = await calculateRankings(roomId);
-
-    // Finalize atomically. The room is locked and its status re-checked inside
-    // the transaction, so concurrent finishMatch calls (host + timer expiry)
-    // can't both write results / double-count stats.
-    await db.transaction(async (tx) => {
-      const [locked] = await tx
-        .select()
-        .from(versusRooms)
-        .where(eq(versusRooms.id, roomId))
-        .for("update");
-
-      if (!locked || locked.status === "finished") {
-        // Another call already finalized this room.
-        return;
-      }
-
-      for (const ranking of rankings) {
-        // Idempotent: the unique (room_id, user_id) constraint + DoNothing
-        // means a re-run never duplicates a result row.
-        const inserted = await tx
-          .insert(versusResults)
-          .values({
-            roomId,
-            userId: ranking.userId,
-            rank: ranking.rank,
-            challengesSolved: ranking.solved,
-            totalTimeMs: ranking.totalTimeMs,
-          })
-          .onConflictDoNothing({
-            target: [versusResults.roomId, versusResults.userId],
-          })
-          .returning({ id: versusResults.id });
-
-        // Only credit aggregate stats when this result was newly recorded.
-        if (inserted.length === 0) continue;
-
-        const isWinner = ranking.rank === 1;
-        await tx
-          .insert(userVersusStats)
-          .values({
-            userId: ranking.userId,
-            totalWins: isWinner ? 1 : 0,
-            totalMatches: 1,
-            totalChallengesSolved: ranking.solved,
-          })
-          .onConflictDoUpdate({
-            target: userVersusStats.userId,
-            set: {
-              totalWins: isWinner
-                ? sql`${userVersusStats.totalWins} + 1`
-                : userVersusStats.totalWins,
-              totalMatches: sql`${userVersusStats.totalMatches} + 1`,
-              totalChallengesSolved: sql`${userVersusStats.totalChallengesSolved} + ${ranking.solved}`,
-              updatedAt: new Date(),
-            },
-          });
-      }
-
-      await tx
-        .update(versusRooms)
-        .set({ status: "finished", finishedAt: new Date() })
-        .where(eq(versusRooms.id, roomId));
-
+    const mine = rankPlayers(room.mode, participants).find(
+      (p) => p.userId === me.userId
+    )!;
+    if (mine.solved === pool.length) {
       await tx
         .update(versusParticipants)
         .set({ status: "finished" })
-        .where(eq(versusParticipants.roomId, roomId));
-    });
-
-    return { finalResults: rankings };
-  } catch (error) {
-    console.error("Error finishing match:", error);
-    return { error: "Failed to finish match" };
-  }
+        .where(
+          and(
+            eq(versusParticipants.roomId, roomId),
+            room.mode === "open"
+              ? eq(versusParticipants.userId, me.userId)
+              : eq(versusParticipants.team, me.team)
+          )
+        );
+      await finalizeIfOver(tx, room);
+    }
+  });
 }
 
-// ============================================
-// LEADERBOARD
-// ============================================
-
-export type VersusLeaderboardEntry = {
-  userId: string;
-  username: string;
-  avatarUrl: string | null;
-  value: number;
-  rank: number;
-};
-
-/**
- * Get versus leaderboard
- */
-export async function getVersusLeaderboard(
-  sortBy: "wins" | "challenges" = "wins",
-  limit = 50
-): Promise<VersusLeaderboardEntry[]> {
-  try {
-    const orderColumn =
-      sortBy === "wins"
-        ? userVersusStats.totalWins
-        : userVersusStats.totalChallengesSolved;
-
-    const results = await db
-      .select({
-        userId: users.id,
-        username: users.name,
-        avatarUrl: users.avatarUrl,
-        value: orderColumn,
-      })
-      .from(userVersusStats)
-      .innerJoin(users, eq(userVersusStats.userId, users.id))
-      .orderBy(desc(orderColumn))
-      .limit(limit);
-
-    return results.map((entry, index) => ({
-      userId: entry.userId,
-      username: entry.username || "Anonymous Hacker",
-      avatarUrl: entry.avatarUrl,
-      value: Number(entry.value ?? 0),
-      rank: index + 1,
-    }));
-  } catch {
-    // Table may not exist yet if migration hasn't been run
-    return [];
-  }
+/** Stop playing early. The match goes on for everyone else. */
+export async function submitMatch(roomId: string): Promise<ActionResult> {
+  return changeRoom(roomId, "submit match", async (tx, room, me) => {
+    if (room.status !== "in_progress") return "The match is over";
+    await updateMe(tx, me, { status: "finished" });
+    await finalizeIfOver(tx, room);
+  });
 }

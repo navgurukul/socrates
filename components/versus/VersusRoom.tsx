@@ -1,135 +1,48 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  useVersusStore,
-  VersusParticipant as StoreParticipant,
-} from "@/lib/store/versus-store";
 import { useVersusChannel } from "@/hooks/useVersusChannel";
+import { getRoomState, type VersusRoomState } from "@/lib/actions/versus";
 import { VersusLobby } from "./VersusLobby";
 import { VersusArena } from "./VersusArena";
 import { VersusResults } from "./VersusResults";
-import type {
-  VersusRoom as VersusRoomType,
-  VersusParticipant,
-} from "@/lib/actions/versus";
 
-interface VersusRoomProps {
-  initialRoom: VersusRoomType;
-  initialParticipants: VersusParticipant[];
-  currentUserId: string;
-  isHost: boolean;
-}
+/** Keeps the room moving when realtime is down or a message is missed. */
+const POLL_MS = 8000;
 
-export function VersusRoom({
-  initialRoom,
-  initialParticipants,
-  currentUserId,
-  isHost,
-}: VersusRoomProps) {
+export function VersusRoom({ initialState }: { initialState: VersusRoomState }) {
   const router = useRouter();
-  const initializedRef = useRef(false);
+  const [state, setState] = useState(initialState);
+  const { roomId, status } = state;
 
-  const {
-    setRoom,
-    setCurrentUserId,
-    setParticipants,
-    startMatch,
-    setStatus,
-    status,
-    roomId,
-    reset,
-  } = useVersusStore();
-
-  // Initialize store with server data
-  useEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-
-    setRoom({
-      roomId: initialRoom.id,
-      joinCode: initialRoom.joinCode,
-      isHost,
-      timeLimit: initialRoom.timeLimit,
-    });
-
-    setCurrentUserId(currentUserId);
-
-    // Convert participants to store format
-    const participantsMap: Record<string, StoreParticipant> = {};
-    initialParticipants.forEach((p) => {
-      participantsMap[p.userId] = {
-        userId: p.userId,
-        username: p.username,
-        avatarUrl: p.avatarUrl,
-        isReady: p.status === "ready",
-        solved: p.challengesSolved,
-        totalTimeMs: p.totalTimeMs,
-      };
-    });
-    setParticipants(participantsMap);
-
-    // If room is already in progress, load challenge pool and start time
-    if (initialRoom.status === "in_progress") {
-      if (initialRoom.challengePool && initialRoom.startedAt) {
-        startMatch(
-          initialRoom.challengePool,
-          new Date(initialRoom.startedAt).getTime()
-        );
-      }
-      setStatus("in_progress");
-    } else if (initialRoom.status === "waiting") {
-      setStatus("lobby");
-    } else {
-      setStatus("finished");
+  // Only the newest request may update the view
+  const requestRef = useRef(0);
+  const refresh = useCallback(async () => {
+    const request = ++requestRef.current;
+    try {
+      const next = await getRoomState(roomId);
+      if (request === requestRef.current && !("error" in next)) setState(next);
+    } catch (error) {
+      console.warn("[Versus] could not refresh room:", error);
     }
-  }, [
-    initialRoom,
-    initialParticipants,
-    currentUserId,
-    isHost,
-    setRoom,
-    setCurrentUserId,
-    setParticipants,
-    startMatch,
-    setStatus,
-  ]);
+  }, [roomId]);
 
-  // Set up realtime channel
-  const channel = useVersusChannel(roomId);
+  const notify = useVersusChannel(roomId, refresh);
 
-  // Handle leaving room
-  const handleLeaveRoom = () => {
-    reset();
-    router.push("/versus");
-  };
+  useEffect(() => {
+    if (status === "finished") return;
+    const timer = setInterval(refresh, POLL_MS);
+    return () => clearInterval(timer);
+  }, [status, refresh]);
 
-  // Handle match end (transition to results)
-  const handleMatchEnd = () => {
-    setStatus("finished");
-  };
+  const leave = () => router.push("/versus");
 
-  // Render based on status
-  if (status === "lobby") {
-    return <VersusLobby onLeave={handleLeaveRoom} channel={channel} />;
+  if (status === "waiting") {
+    return <VersusLobby state={state} notify={notify} onLeave={leave} />;
   }
-
   if (status === "in_progress") {
-    return <VersusArena channel={channel} onMatchEnd={handleMatchEnd} />;
+    return <VersusArena state={state} notify={notify} refresh={refresh} />;
   }
-
-  if (status === "finished") {
-    return (
-      <VersusResults
-        onLeave={handleLeaveRoom}
-        onPlayAgain={() => {
-          reset();
-          router.push("/versus");
-        }}
-      />
-    );
-  }
-
-  return null;
+  return <VersusResults state={state} onLeave={leave} />;
 }

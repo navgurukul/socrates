@@ -197,6 +197,158 @@ const battleRegistry: BattleEntry[] = [
   // (No battles yet - reserved for future content)
   // =============================================
 
+  // =============================================
+  // TRACK: Machine Learning
+  // =============================================
+  {
+    id: "ml-feature-scaling",
+    trackId: "machine-learning",
+    arcId: "ml-data",
+    order: 1,
+    loader: () => import("./ml/ml-feature-scaling").then((m) => m.mlFeatureScalingBattle),
+  },
+  {
+    id: "ml-train-test-leak",
+    trackId: "machine-learning",
+    arcId: "ml-data",
+    order: 2,
+    loader: () => import("./ml/ml-train-test-leak").then((m) => m.mlTrainTestLeakBattle),
+  },
+  {
+    id: "ml-loss-cancels-out",
+    trackId: "machine-learning",
+    arcId: "ml-regression",
+    order: 1,
+    loader: () => import("./ml/ml-loss-cancels-out").then((m) => m.mlLossCancelsOutBattle),
+  },
+  {
+    id: "ml-gradient-uphill",
+    trackId: "machine-learning",
+    arcId: "ml-regression",
+    order: 2,
+    loader: () => import("./ml/ml-gradient-uphill").then((m) => m.mlGradientUphillBattle),
+  },
+  {
+    id: "ml-knn-far-neighbours",
+    trackId: "machine-learning",
+    arcId: "ml-classification",
+    order: 1,
+    loader: () => import("./ml/ml-knn-far-neighbours").then((m) => m.mlKnnFarNeighboursBattle),
+  },
+  {
+    id: "ml-precision-recall",
+    trackId: "machine-learning",
+    arcId: "ml-classification",
+    order: 2,
+    loader: () => import("./ml/ml-precision-recall").then((m) => m.mlPrecisionRecallBattle),
+  },
+  {
+    id: "ml-kmeans-stuck",
+    trackId: "machine-learning",
+    arcId: "ml-clustering",
+    order: 1,
+    loader: () => import("./ml/ml-kmeans-stuck").then((m) => m.mlKmeansStuckBattle),
+  },
+  {
+    id: "ml-perceptron-bias",
+    trackId: "machine-learning",
+    arcId: "ml-neural-networks",
+    order: 1,
+    loader: () => import("./ml/ml-perceptron-bias").then((m) => m.mlPerceptronBiasBattle),
+  },
+  {
+    id: "ml-softmax-nan",
+    trackId: "machine-learning",
+    arcId: "ml-neural-networks",
+    order: 2,
+    loader: () => import("./ml/ml-softmax-nan").then((m) => m.mlSoftmaxNanBattle),
+  },
+  {
+    id: "ml-backprop-chain-rule",
+    trackId: "machine-learning",
+    arcId: "ml-neural-networks",
+    order: 3,
+    loader: () => import("./ml/ml-backprop-chain-rule").then((m) => m.mlBackpropChainRuleBattle),
+  },
+
+  // =============================================
+  // TRACK: Web Fundamentals
+  // =============================================
+  {
+    id: "html-unlinked-labels",
+    trackId: "web-fundamentals",
+    arcId: "html-structure",
+    order: 1,
+    loader: () => import("./web/html-unlinked-labels").then((m) => m.htmlUnlinkedLabelsBattle),
+  },
+  {
+    id: "html-form-reloads",
+    trackId: "web-fundamentals",
+    arcId: "html-structure",
+    order: 2,
+    loader: () => import("./web/html-form-reloads").then((m) => m.htmlFormReloadsBattle),
+  },
+  {
+    id: "css-specificity-war",
+    trackId: "web-fundamentals",
+    arcId: "css-layout-and-cascade",
+    order: 1,
+    loader: () => import("./web/css-specificity-war").then((m) => m.cssSpecificityWarBattle),
+  },
+  {
+    id: "css-centre-the-card",
+    trackId: "web-fundamentals",
+    arcId: "css-layout-and-cascade",
+    order: 2,
+    loader: () => import("./web/css-centre-the-card").then((m) => m.cssCentreTheCardBattle),
+  },
+  {
+    id: "js-sorting-numbers",
+    trackId: "web-fundamentals",
+    arcId: "javascript-essentials",
+    order: 1,
+    loader: () => import("./web/js-sorting-numbers").then((m) => m.jsSortingNumbersBattle),
+  },
+  {
+    id: "js-foreach-await",
+    trackId: "web-fundamentals",
+    arcId: "javascript-essentials",
+    order: 2,
+    loader: () => import("./web/js-foreach-await").then((m) => m.jsForeachAwaitBattle),
+  },
+  {
+    id: "js-shared-state",
+    trackId: "web-fundamentals",
+    arcId: "javascript-essentials",
+    order: 3,
+    loader: () => import("./web/js-shared-state").then((m) => m.jsSharedStateBattle),
+  },
+
+  // =============================================
+  // TRACK: Security & Exploit Reasoning
+  // =============================================
+  {
+    id: "sec-comment-xss",
+    trackId: "security-exploit-reasoning",
+    arcId: "input-sanitization",
+    order: 1,
+    loader: () => import("./security/sec-comment-xss").then((m) => m.secCommentXssBattle),
+  },
+  {
+    id: "sec-sql-injection",
+    trackId: "security-exploit-reasoning",
+    arcId: "input-sanitization",
+    order: 2,
+    loader: () => import("./security/sec-sql-injection").then((m) => m.secSqlInjectionBattle),
+  },
+  {
+    id: "sec-open-redirect",
+    trackId: "security-exploit-reasoning",
+    arcId: "input-sanitization",
+    order: 3,
+    loader: () => import("./security/sec-open-redirect").then((m) => m.secOpenRedirectBattle),
+  },
+
   // AI-authored battles (verified via scripts/author-challenge.ts)
   ...generatedBattles,
 ];
@@ -304,13 +456,11 @@ export const getNextArcFirstBattle = (
   const currentArc = getArc(current.arcId);
   if (!currentArc) return null;
 
-  const trackArcs = getArcsByTrack(current.trackId);
-  const nextArc = trackArcs.find((arc) => arc.order === currentArc.order + 1);
-  if (!nextArc) return null;
-
-  const firstBattle = battleRegistry.find(
-    (b) => b.arcId === nextArc.id && b.order === 1
-  );
+  // Arcs without battles yet are skipped
+  const firstBattle = getArcsByTrack(current.trackId)
+    .filter((arc) => arc.order > currentArc.order)
+    .map((arc) => battleRegistry.find((b) => b.arcId === arc.id && b.order === 1))
+    .find((battle) => battle !== undefined);
   return firstBattle ? { id: firstBattle.id, arcId: firstBattle.arcId } : null;
 };
 

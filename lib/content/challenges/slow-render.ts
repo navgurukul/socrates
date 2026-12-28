@@ -15,7 +15,7 @@ export const slowRenderBattle: Battle = {
 Users are complaining that the application "freezes" or "lags" whenever they try to type in the search bar or toggle the Dark Mode theme. The interface feels unresponsive.
 
 ## Technical Notes
-- The app renders a list of **5,000 items**.
+- The app renders a list of **3,000 items**.
 - We suspect that updating the "Theme" or "Input" is forcing the **Entire List** to re-render unnecessarily.
 
 ## Instructions
@@ -23,7 +23,7 @@ Users are complaining that the application "freezes" or "lags" whenever they try
 2. Try typing quickly in the "Search" box. Notice the delay between keystrokes.
 3. Toggle the "Dark Mode" button. Notice the stutter.
 4. **Fix the performance issue** in \`src/HeavyList.tsx\` or \`src/App.tsx\` so that typing is smooth.
-5. Run Tests to ensure the app still functions correctly.
+5. Run Tests. They check that the app still works and that the list no longer re-renders.
   `,
   difficulty: "Hard",
   order: 2,
@@ -233,11 +233,47 @@ export default function App() {
       file: {
         contents: `import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import App from './App';
 
-// We just check that the app still works functionally.
-// The real test is the user experience (smoothness).
+// Each item counts how often its name is read, which happens every time the
+// list renders. Typing or switching theme must not touch the list at all.
+const reads = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('./data', () => ({
+  generateItems: () =>
+    Array.from({ length: 50 }, (_, id) => ({
+      id,
+      value: id,
+      get name() {
+        reads.count++;
+        return 'Item #' + (id + 1);
+      },
+    })),
+}));
+
+beforeEach(() => {
+  reads.count = 0;
+});
+
+test('typing does not re-render the list', () => {
+  render(<App />);
+  expect(reads.count).toBeGreaterThan(0);
+
+  reads.count = 0;
+  const input = screen.getByPlaceholderText('Type here rapidly to feel the lag...');
+  fireEvent.change(input, { target: { value: 'H' } });
+  fireEvent.change(input, { target: { value: 'He' } });
+  expect(reads.count).toBe(0);
+});
+
+test('switching theme does not re-render the list', () => {
+  render(<App />);
+
+  reads.count = 0;
+  fireEvent.click(screen.getByRole('button'));
+  expect(reads.count).toBe(0);
+});
 
 test('renders items and handles input', () => {
   render(<App />);

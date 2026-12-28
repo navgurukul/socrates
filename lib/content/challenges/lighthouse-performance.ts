@@ -164,7 +164,6 @@ body {
       file: {
         contents: `import React from 'react';
 
-// BUG: Using massive 4000x3000 images without optimization
 const IMAGES = [
   'https://picsum.photos/4000/3000?random=1',
   'https://picsum.photos/4000/3000?random=2',
@@ -185,7 +184,6 @@ export default function ImageGallery() {
             src={src} 
             alt={\`Gallery image \${idx + 1}\`}
             className="gallery-img"
-            // Missing: width, height, loading="lazy"
           />
         ))}
       </div>

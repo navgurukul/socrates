@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { ArrowRight, Trophy } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -8,69 +12,77 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { ArrowRight, LayoutDashboard, Trophy } from "lucide-react";
-import { useRouter, useParams } from "next/navigation";
+import { getBattleNotes } from "@/lib/content/notes";
 import { getNextChallengeId } from "@/lib/content/registry";
+import { useAuthContext } from "@/providers/AuthProvider";
 
 interface SuccessDialogProps {
+  challengeId: string;
+  isDaily: boolean;
   isOpen: boolean;
   onClose: () => void;
 }
 
-export function SuccessDialog({ isOpen, onClose }: SuccessDialogProps) {
-  const router = useRouter();
-  const params = useParams();
-  const currentId = typeof params.id === "string" ? params.id : "";
-
-  const nextChallengeId = getNextChallengeId(currentId);
+export function SuccessDialog({
+  challengeId,
+  isDaily,
+  isOpen,
+  onClose,
+}: SuccessDialogProps) {
+  const { user, loading, signInWithGithub } = useAuthContext();
+  const lesson = getBattleNotes(challengeId)?.lesson;
+  const nextId = isDaily ? null : getNextChallengeId(challengeId);
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="bg-zinc-900 border-zinc-800 text-white sm:max-w-md">
-        <DialogHeader className="flex flex-col items-center gap-4 py-4">
-          <div className="p-3 bg-emerald-500/10 rounded-full border border-emerald-500/20">
-            <Trophy className="w-8 h-8 text-emerald-500" />
-          </div>
-          <div className="text-center space-y-2">
-            <DialogTitle className="text-2xl font-bold text-white">
-              Challenge Solved!
-            </DialogTitle>
-            <DialogDescription className="text-zinc-400 text-center max-w-[280px]">
-              Great job! You&apos;ve fixed the bug and the tests are green.
-            </DialogDescription>
-          </div>
+        <DialogHeader className="items-center text-center sm:text-center">
+          <Trophy className="w-10 h-10 text-emerald-400" />
+          <DialogTitle className="text-2xl">Bug fixed!</DialogTitle>
+          <DialogDescription className="text-zinc-400">
+            {isDaily
+              ? "Come back tomorrow for the next daily battle."
+              : "All tests pass."}
+          </DialogDescription>
         </DialogHeader>
 
-        <DialogFooter className="flex flex-col sm:flex-row gap-2 sm:justify-center mt-4">
-          <Button
-            variant="outline"
-            className="border-zinc-700 hover:bg-zinc-800 text-zinc-300 gap-2"
-            onClick={() => router.push("/")}
-          >
-            <LayoutDashboard className="w-4 h-4" />
-            Dashboard
-          </Button>
+        {lesson && (
+          <div className="rounded-lg bg-zinc-800/60 p-4 text-sm leading-relaxed text-zinc-300 [&_code]:text-emerald-300">
+            <p className="mb-1 font-medium text-white">What to remember</p>
+            <ReactMarkdown>{lesson}</ReactMarkdown>
+          </div>
+        )}
 
-          {nextChallengeId ? (
+        {!user && !loading && (
+          <div className="text-center text-sm text-zinc-400">
             <Button
-              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2"
-              onClick={() => {
-                onClose(); // Close dialog first
-                router.push(`/battle/${nextChallengeId}`); // Navigate
-              }}
+              variant="link"
+              onClick={signInWithGithub}
+              className="text-amber-400"
             >
-              Next Level
+              Sign in with GitHub
+            </Button>
+            <p>Then press Run once more to save this win.</p>
+          </div>
+        )}
+
+        <DialogFooter className="sm:justify-center">
+          <Button
+            variant="ghost"
+            onClick={onClose}
+            className="text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          >
+            Stay here
+          </Button>
+          <Button
+            asChild
+            className="bg-emerald-600 text-white hover:bg-emerald-700"
+          >
+            <Link href={nextId ? `/battle/${nextId}` : isDaily ? "/" : "/tracks"}>
+              {nextId ? "Next battle" : isDaily ? "Back to home" : "Browse tracks"}
               <ArrowRight className="w-4 h-4" />
-            </Button>
-          ) : (
-            <Button
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              onClick={() => router.push("/")}
-            >
-              Back to Menu
-            </Button>
-          )}
+            </Link>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

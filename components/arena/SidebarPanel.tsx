@@ -10,7 +10,9 @@ import { Challenge } from "@/lib/content/types";
 
 interface SidebarPanelProps {
   challenge: Challenge;
+  showHints: boolean;
   fileTree: TreeNode[];
+  lockedPaths: string[];
   activeFile: string;
   onSelectFile: (path: string) => void;
   onCreateFile: (path: string) => void;
@@ -20,7 +22,9 @@ interface SidebarPanelProps {
 
 export const SidebarPanel = memo(function SidebarPanel({
   challenge,
+  showHints,
   fileTree,
+  lockedPaths,
   activeFile,
   onSelectFile,
   onCreateFile,
@@ -54,7 +58,11 @@ export const SidebarPanel = memo(function SidebarPanel({
         value="brief"
         className="flex-1 overflow-hidden mt-0 data-[state=inactive]:hidden"
       >
-        <ProjectBrief challenge={challenge} />
+        <ProjectBrief
+          key={challenge.id}
+          challenge={challenge}
+          showHints={showHints}
+        />
       </TabsContent>
 
       {/* Tab 2: File Explorer */}
@@ -64,6 +72,7 @@ export const SidebarPanel = memo(function SidebarPanel({
       >
         <FileTree
           tree={fileTree}
+          lockedPaths={lockedPaths}
           activeFile={activeFile}
           onSelect={onSelectFile}
           onCreateFile={onCreateFile}

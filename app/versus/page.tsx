@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/auth/get-user";
 export const metadata = {
   title: "Versus | Bug Battle Arena",
   description:
-    "Compete head-to-head with other debuggers. Solve the most challenges to win!",
+    "Compete on the same debugging challenge: 1 vs 1, 1 vs 4, in teams or in an open battle.",
 };
 
 export default async function VersusPage() {
@@ -20,7 +20,7 @@ export default async function VersusPage() {
       <PageHeader
         title="Versus"
         highlightText="Arena"
-        description="Compete head-to-head with other debuggers in real-time. Solve the most challenges within the time limit to claim victory!"
+        description="Everyone gets the same challenge. Play 1 vs 1, 1 vs 4, team against team, or in an open battle."
         align="center"
       />
 

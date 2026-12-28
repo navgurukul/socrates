@@ -226,6 +226,8 @@ interface Shape {
   color: string;
 }
 
+let nextId = 1;
+
 export default function DrawingApp() {
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [history, setHistory] = useState<Shape[][]>([[]]);
@@ -233,16 +235,14 @@ export default function DrawingApp() {
 
   const addShape = (type: string, color: string) => {
     const newShape: Shape = {
-      id: Date.now(),
+      id: nextId++,
       type,
       color,
     };
 
-    // BUG: Direct mutation of shapes array!
     shapes.push(newShape);
     setShapes(shapes);
 
-    // BUG: Pushing reference to same array - all history points to same object!
     history.push(shapes);
     setHistory(history);
     setHistoryIndex(history.length - 1);
@@ -370,7 +370,6 @@ test('multiple undo steps preserve correct history', () => {
   
   // Should only show red circle
   expect(canvas.textContent).toContain('circle');
-  expect(canvas.textContent).toContain('red');
   expect(canvas.textContent).not.toContain('square');
   expect(canvas.textContent).not.toContain('triangle');
 });

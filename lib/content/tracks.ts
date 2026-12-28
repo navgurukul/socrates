@@ -13,7 +13,7 @@ export const frontendDebuggingTrack: Track = {
   primarySkill: "Debugging UI & stateful systems",
   executionType: "code",
   supportedTools: ["editor", "terminal", "preview"],
-  order: 1,
+  order: 2,
 };
 
 export const backendDebuggingTrack: Track = {
@@ -24,7 +24,7 @@ export const backendDebuggingTrack: Track = {
   primarySkill: "Debugging server logic & data flows",
   executionType: "code",
   supportedTools: ["editor", "terminal"],
-  order: 2,
+  order: 5,
 };
 
 export const systemDesignFailuresTrack: Track = {
@@ -35,7 +35,7 @@ export const systemDesignFailuresTrack: Track = {
   primarySkill: "Architectural reasoning & pattern recognition",
   executionType: "hybrid",
   supportedTools: ["editor", "diagrams"],
-  order: 3,
+  order: 6,
 };
 
 export const performanceDebuggingTrack: Track = {
@@ -46,7 +46,7 @@ export const performanceDebuggingTrack: Track = {
   primarySkill: "Performance analysis & optimization",
   executionType: "code",
   supportedTools: ["editor", "terminal", "profiler"],
-  order: 4,
+  order: 7,
 };
 
 export const securityExploitReasoningTrack: Track = {
@@ -57,7 +57,7 @@ export const securityExploitReasoningTrack: Track = {
   primarySkill: "Security analysis & defensive coding",
   executionType: "hybrid",
   supportedTools: ["editor", "terminal"],
-  order: 5,
+  order: 4,
 };
 
 // Future tracks (stubs for extensibility)
@@ -69,7 +69,7 @@ export const aiPromptDebuggingTrack: Track = {
   primarySkill: "Prompt engineering & AI behavior analysis",
   executionType: "analysis",
   supportedTools: ["editor", "chat"],
-  order: 6,
+  order: 8,
 };
 
 export const productUxBugDiagnosisTrack: Track = {
@@ -80,12 +80,36 @@ export const productUxBugDiagnosisTrack: Track = {
   primarySkill: "User flow analysis & product thinking",
   executionType: "hybrid",
   supportedTools: ["diagrams", "preview"],
-  order: 7,
+  order: 9,
+};
+
+export const webFundamentalsTrack: Track = {
+  id: "web-fundamentals",
+  title: "HTML, CSS & JavaScript",
+  description:
+    "Fix the everyday bugs of the web: forms, layout, the cascade, and JavaScript that surprises you.",
+  primarySkill: "Reading what the browser really does",
+  executionType: "code",
+  supportedTools: ["editor", "terminal", "preview"],
+  order: 1,
+};
+
+export const machineLearningTrack: Track = {
+  id: "machine-learning",
+  title: "Machine Learning from Scratch",
+  description:
+    "Learn how models work by repairing them. Ten lessons in plain JavaScript, from scaling data to backpropagation, with no libraries.",
+  primarySkill: "Understanding the maths inside a model",
+  executionType: "code",
+  supportedTools: ["editor", "terminal"],
+  order: 3,
 };
 
 // All tracks registry
 export const allTracks: Track[] = [
+  webFundamentalsTrack,
   frontendDebuggingTrack,
+  machineLearningTrack,
   backendDebuggingTrack,
   systemDesignFailuresTrack,
   performanceDebuggingTrack,

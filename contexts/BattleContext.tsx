@@ -21,6 +21,14 @@ import { useFileSystem } from "@/hooks/useFileSystem";
 import { useTypeBridge } from "@/hooks/useTypeBridge";
 import { useMonacoSync } from "@/hooks/useMonacoSync";
 import { useContainerSync } from "@/hooks/useContainerSync";
+import {
+  clearDraft,
+  firstEditableFile,
+  loadDraft,
+  lockedCode,
+  saveDraft,
+  startingCode,
+} from "@/lib/battleDrafts";
 import { useBattleStore } from "@/lib/store/battleStore";
 import { useEditorStore } from "@/lib/store/editorStore";
 import { useUserStore } from "@/lib/store/userStore";
@@ -36,7 +44,6 @@ export interface FileOperationResult {
   success: boolean;
   error?: {
     message: string;
-    canRetry: boolean;
     operation: "create" | "delete" | "rename";
     path: string;
   };
@@ -75,6 +82,13 @@ export interface BattleContextValue {
 
   // Battle Actions
   runTests: () => Promise<void>;
+  /** Put every file back to how the battle started */
+  resetCode: () => void;
+
+  // Winning
+  isSuccessOpen: boolean;
+  closeSuccess: () => void;
+  isVersusMode: boolean;
   refreshPreview: () => void;
 
   // Battle State
@@ -88,6 +102,7 @@ export interface BattleContextValue {
 
   // Preview
   previewUrl: string | null;
+  iframeKey: number;
 
   // Monaco
   monacoInstance: Monaco | null;
@@ -118,7 +133,7 @@ export function BattleProvider({
   children,
   challengeId,
   source,
-  isVersusMode,
+  isVersusMode = false,
   onVersusComplete,
 }: BattleProviderProps) {
   // Local state
@@ -173,8 +188,6 @@ export function BattleProvider({
     renamePath,
   } = useFileSystem(instance);
 
-  // Type bridge for IntelliSense
-  const { injectIntelliSense } = useTypeBridge();
 
   // Battle Store - manages execution state
   const status = useBattleStore((state) => state.status);
@@ -209,17 +222,29 @@ export function BattleProvider({
   const resetTrace = useDebugTraceStore((state) => state.resetTrace);
   const trace = useDebugTraceStore((state) => state.trace);
 
+  // Type bridge for IntelliSense
+  const { injectIntelliSense } = useTypeBridge(monacoInstance);
+
   // Sync Monaco models with file contents
   useMonacoSync(monacoInstance, fileContents);
 
   // Sync file contents to WebContainer filesystem
   useContainerSync(instance, fileContents, isEnvReady);
 
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false);
+  // Battle the editor's contents belong to; null while switching
+  const loadedBattleRef = useRef<string | null>(null);
+
   // Reset stores when challengeId changes (battle switch)
   useEffect(() => {
     // Reset Zustand stores to ensure clean slate for new battle
     resetBattle();
     resetEditor();
+    setIsSuccessOpen(false);
+    loadedBattleRef.current = null;
+
+    // And don't leave a finished battle behind for the next page
+    return resetBattle;
   }, [challengeId, resetBattle, resetEditor]);
 
   // Setup Challenge & Signal Readiness
@@ -229,9 +254,15 @@ export function BattleProvider({
       // Reset trace and edit state when switching challenges
       resetTrace();
       fileEditStateRef.current = {};
-      setupChallenge(challenge).then(() => {
-        setIsEnvReady(true);
-      });
+      let cancelled = false;
+      setupChallenge(challenge)
+        .then(() => {
+          if (!cancelled) setIsEnvReady(true);
+        })
+        .catch((err) => console.error("Challenge setup failed:", err));
+      return () => {
+        cancelled = true;
+      };
     }
   }, [instance, term, challenge, setupChallenge, resetTrace]);
 
@@ -253,17 +284,68 @@ export function BattleProvider({
   useEffect(() => {
     if (!challenge || challengeLoading) return;
 
-    const initialFiles: Record<string, string> = {};
-    Object.entries(challenge.files).forEach(([name, data]) => {
-      initialFiles[name] = data.file.contents;
-    });
-    setFileContents(initialFiles);
+    const initialFiles = startingCode(challenge.files);
+    // A match always starts fresh, so nobody brings a prepared solution
+    setFileContents(
+      isVersusMode
+        ? initialFiles
+        : { ...initialFiles, ...loadDraft(challenge.id, challenge.files) }
+    );
+    loadedBattleRef.current = challenge.id;
 
-    const firstFile =
-      Object.keys(initialFiles).find((f) => f.endsWith(".js")) ||
-      Object.keys(initialFiles)[0];
-    setActiveFile(firstFile);
-  }, [challenge, challengeLoading, setFileContents, setActiveFile]);
+    setActiveFile(firstEditableFile(challenge.files));
+  }, [
+    challenge,
+    challengeLoading,
+    isVersusMode,
+    setFileContents,
+    setActiveFile,
+  ]);
+
+  // Keep unfinished work in this browser
+  useEffect(() => {
+    if (isVersusMode || !challenge || status === "passed") return;
+    const timer = setTimeout(() => {
+      const isLoaded =
+        loadedBattleRef.current === challenge.id &&
+        Object.keys(fileContents).length > 0;
+      if (isLoaded) saveDraft(challenge.id, challenge.files, fileContents);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [challenge, fileContents, isVersusMode, status]);
+
+  const resetCode = useCallback(() => {
+    if (!challenge) return;
+    clearDraft(challenge.id);
+    const initialFiles = startingCode(challenge.files);
+    // Files the user added are gone from the editor, so remove them here too
+    for (const path of Object.keys(fileContents)) {
+      if (!(path in initialFiles)) {
+        instance?.fs.rm(path, { force: true }).catch(() => {});
+      }
+    }
+    setFileContents(initialFiles);
+    setActiveFile(firstEditableFile(challenge.files));
+  }, [
+    challenge,
+    fileContents,
+    instance,
+    setFileContents,
+    setActiveFile,
+  ]);
+
+  // When the open file is deleted, move to another one the learner can see
+  useEffect(() => {
+    const paths = Object.keys(fileContents);
+    if (!challenge || !activeFile || paths.length === 0) return;
+    if (activeFile in fileContents) return;
+    const visible = paths.filter((path) => !challenge.files[path]?.hidden);
+    setActiveFile(
+      visible.find((path) => !challenge.files[path]?.readOnly) ??
+        visible[0] ??
+        paths[0]
+    );
+  }, [challenge, fileContents, activeFile, setActiveFile]);
 
   // Track if we've already handled this "passed" session to avoid duplicate review fetches
   const hasHandledPassRef = useRef(false);
@@ -277,7 +359,13 @@ export function BattleProvider({
 
   // Save progress and fetch review when user wins (only once per pass)
   useEffect(() => {
-    if (status === "passed" && !hasHandledPassRef.current) {
+    // `status` can still be the previous battle's on the first render here, so
+    // check the store too: the reset above has already cleared it by now.
+    // Otherwise opening the next battle would mark it as solved.
+    const isPassed =
+      status === "passed" && useBattleStore.getState().status === "passed";
+
+    if (isPassed && !hasHandledPassRef.current) {
       hasHandledPassRef.current = true;
 
       // 🎮 Versus Mode: Just call the callback and skip standard flow
@@ -290,7 +378,7 @@ export function BattleProvider({
       completeTrace();
 
       markSolved(challengeId);
-      setActiveBottomTab(TABS.TUTOR);
+      setIsSuccessOpen(true);
 
       // Fetch code review for AITutor (capture fileContents at time of pass)
       const passedCode = fileContents;
@@ -299,13 +387,22 @@ export function BattleProvider({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: passedCode, challengeId }),
       })
-        .then((res) => res.json())
-        .then((data) => setReviewData(data))
+        .then(async (res) => {
+          // Signed-out users get a 401 here: keep the console in view for them.
+          if (!res.ok) return;
+          setReviewData((await res.json()) as ReviewData);
+          setActiveBottomTab(TABS.TUTOR);
+        })
         .catch((err) => console.error("Review fetch failed:", err));
 
       // Save to Cloud (fire-and-forget) with code that passed
       submitSuccess(challengeId, passedCode, attemptCount).then((res) => {
-        if (res.error) console.error("Cloud save failed:", res.error);
+        if (res.error) {
+          // The draft stays, so signing in and pressing Run saves this win
+          console.error("Cloud save failed:", res.error);
+        } else {
+          clearDraft(challengeId);
+        }
       });
 
       // 🔥 Daily Battle: Mark completion and update streak
@@ -514,9 +611,10 @@ export function BattleProvider({
       type: "test_run",
       timestamp: Date.now(),
     });
-    await runTestsImpl(fileContents);
+    await runTestsImpl(fileContents, lockedCode(challenge?.files ?? {}));
   }, [
     runTestsImpl,
+    challenge,
     fileContents,
     incrementAttempts,
     addEvent,
@@ -577,6 +675,10 @@ export function BattleProvider({
       // Battle Actions
       runTests,
       refreshPreview,
+      resetCode,
+      isSuccessOpen,
+      closeSuccess: () => setIsSuccessOpen(false),
+      isVersusMode,
 
       // Battle State
       status,
@@ -589,6 +691,7 @@ export function BattleProvider({
 
       // Preview
       previewUrl,
+      iframeKey,
 
       // Monaco
       monacoInstance,
@@ -614,6 +717,9 @@ export function BattleProvider({
       renameFile,
       runTests,
       refreshPreview,
+      resetCode,
+      isSuccessOpen,
+      isVersusMode,
       status,
       testOutput,
       reviewData,
@@ -622,6 +728,7 @@ export function BattleProvider({
       activeBottomTab,
       setActiveBottomTab,
       previewUrl,
+      iframeKey,
       monacoInstance,
       setMonacoInstance,
       addEvent,

@@ -4,8 +4,8 @@ import { LeaderboardRow } from "@/components/leaderboard/LeaderboardRow";
 import {
   getStreakLeaderboard,
   getSolvedLeaderboard,
+  getVersusLeaderboard,
 } from "@/lib/actions/leaderboard";
-import { getVersusLeaderboard } from "@/lib/actions/versus";
 import { PageContainer, PageNavSection, PageHeader } from "@/components/common";
 import { LoadingScreen } from "@/components/ui/loading-screen";
 import { Trophy, Flame, Swords } from "lucide-react";
@@ -37,16 +37,19 @@ async function LeaderboardContent() {
       <div className="flex justify-center mb-8">
         <TabsList className="grid w-full max-w-[500px] grid-cols-3">
           <TabsTrigger value="streaks">
-            <Flame className="w-4 h-4 mr-2 text-orange-500" />
-            Streak Masters
+            <Flame className="hidden sm:block w-4 h-4 mr-2 text-orange-500" />
+            <span className="sm:hidden">Streaks</span>
+            <span className="hidden sm:inline">Streak Masters</span>
           </TabsTrigger>
           <TabsTrigger value="solved">
-            <Trophy className="w-4 h-4 mr-2 text-yellow-500" />
-            Top Solvers
+            <Trophy className="hidden sm:block w-4 h-4 mr-2 text-yellow-500" />
+            <span className="sm:hidden">Solved</span>
+            <span className="hidden sm:inline">Top Solvers</span>
           </TabsTrigger>
           <TabsTrigger value="versus">
-            <Swords className="w-4 h-4 mr-2 text-purple-500" />
-            Versus Champions
+            <Swords className="hidden sm:block w-4 h-4 mr-2 text-purple-500" />
+            <span className="sm:hidden">Versus</span>
+            <span className="hidden sm:inline">Versus Champions</span>
           </TabsTrigger>
         </TabsList>
       </div>

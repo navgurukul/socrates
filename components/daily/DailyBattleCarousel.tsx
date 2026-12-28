@@ -151,10 +151,7 @@ function DailyCard({ item }: { item: DailyBattleCarouselItem }) {
         >
           {/* Background Visuals */}
           <div className="absolute inset-0 w-full h-full">
-            {isFuture ? (
-              // "TV Static" / Test Pattern Effect
-              <div className="w-full h-full bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 mix-blend-overlay" />
-            ) : (
+            {!isFuture && (
               // Abstract Shapes for Past/Today
               <div className="w-full h-full flex items-center justify-center">
                 <div className="w-2/3 h-1/2 bg-white/10 rounded-lg backdrop-blur-sm transform rotate-3 flex flex-col gap-2 p-4">
@@ -219,6 +216,7 @@ function DailyCard({ item }: { item: DailyBattleCarouselItem }) {
                 >
                   <Button
                     size="icon"
+                    aria-label="Play today's battle"
                     className="w-10 h-10 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg"
                   >
                     <Play className="w-4 h-4 fill-current" />
@@ -232,6 +230,7 @@ function DailyCard({ item }: { item: DailyBattleCarouselItem }) {
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={`Practise the battle of ${item.dateLabel}`}
                     className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white"
                   >
                     <BookOpen className="w-4 h-4" />

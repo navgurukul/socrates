@@ -212,7 +212,6 @@ const ITEMS: LineItem[] = [
 ];
 
 export default function Invoice() {
-  // BUG: Direct floating-point arithmetic without rounding
   const subtotal = ITEMS.reduce((sum, item) => 
     sum + (item.quantity * item.unitPrice), 0
   );

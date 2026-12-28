@@ -7,7 +7,16 @@
       "esbuild",
       "sharp",
       "unrs-resolver"
-    ]
+    ],
+    "overrides": {
+      "postcss": "^8.5.18",
+      "sharp": "^0.35.5",
+      "dompurify": "^3.5.0",
+      "ws": "^8.23.0",
+      "nanoid@3": "^3.3.18",
+      "source-map-js": "^1.2.2",
+      "http-cache-semantics": "^4.3.0"
+    }
   },
   "scripts": {
     "dev": "next dev --turbopack",
@@ -16,11 +25,13 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "author": "tsx scripts/author-challenge.ts"
+    "author": "tsx scripts/author-challenge.ts",
+    "verify:battles": "tsx scripts/verify-battles.ts",
+    "lock:battles": "tsx scripts/lock-battles.ts"
   },
   "dependencies": {
-    "@ai-sdk/google": "^2.0.45",
-    "@ai-sdk/react": "^2.0.109",
+    "@ai-sdk/google": "^2.0.116",
+    "@ai-sdk/react": "^2.0.306",
     "@monaco-editor/react": "^4.7.0",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-context-menu": "^2.2.16",
@@ -34,8 +45,8 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@webcontainer/api": "^1.6.1",
     "ably": "^2.22.1",
-    "ai": "^5.0.108",
-    "better-auth": "^1.6.18",
+    "ai": "^5.0.303",
+    "better-auth": "^1.7.32",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.2",
@@ -43,7 +54,7 @@
     "lucide-react": "^0.556.0",
     "monaco-editor": "^0.55.1",
     "motion": "^12.33.0",
-    "next": "15.5.7",
+    "next": "15.5.31",
     "postgres": "^3.4.7",
     "react": "19.1.0",
     "react-dom": "19.1.0",
@@ -54,7 +65,7 @@
     "vaul": "^1.1.2",
     "xterm": "^5.3.0",
     "xterm-addon-fit": "^0.8.0",
-    "zod": "^4.1.13",
+    "zod": "^4.6.7",
     "zustand": "^5.0.9"
   },
   "devDependencies": {
@@ -67,7 +78,7 @@
     "dotenv": "^17.2.3",
     "drizzle-kit": "^0.31.8",
     "eslint": "^9",
-    "eslint-config-next": "15.5.7",
+    "eslint-config-next": "15.5.31",
     "eslint-plugin-react-hooks": "^5.2.0",
     "tailwindcss": "^4",
     "tsx": "^4.22.4",

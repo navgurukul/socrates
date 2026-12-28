@@ -75,3 +75,12 @@ export interface Challenge {
   tech: string[];
   files: Record<string, FileNode>;
 }
+
+/** Whether a battle has a page to preview, i.e. a dev server to start. */
+export function hasDevServer(files: Record<string, FileNode>): boolean {
+  return (
+    "vite.config.js" in files ||
+    "vite.config.ts" in files ||
+    (files["package.json"]?.file.contents.includes('"dev"') ?? false)
+  );
+}

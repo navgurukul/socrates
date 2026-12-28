@@ -12,14 +12,14 @@ export const networkSilentFailureBattle: Battle = {
 **Component:** \`PostList.tsx\`
 
 ## Context
-Users report the post list shows "Loading..." forever. No error message appears.
+When the posts can't be loaded, the page goes blank or stays on "Loading..." forever. Users never see an error message.
 
 ## Instructions
-1. Run the **Preview** to see the app stuck in loading state
+1. Open the **Preview**. The page breaks instead of showing an error
 2. **Right-click** → **Inspect** → Open **Network tab**
 3. Observe the failed API request (red status line)
 4. Click the failed request to see the 404 error details
-5. Check **Console tab** for any logged errors (notice there are none!)
+5. Check the **Console tab**. The error there is about the data, not about the failed request
 6. Fix the missing error handling in \`src/PostList.tsx\`
 7. Run **Tests** to verify proper error display
   `,
@@ -191,14 +191,12 @@ export default function PostList() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // BUG: No error handling - failures are swallowed
-    fetch('https://jsonplaceholder.typicode.com/postssss')  // Wrong URL (404)
+    fetch('https://jsonplaceholder.typicode.com/postssss')
       .then(res => res.json())
       .then(data => {
         setPosts(data);
         setLoading(false);
       });
-    // Missing .catch() - errors are silent!
   }, []);
 
   if (loading) {
@@ -241,6 +239,21 @@ test('displays error message when fetch fails', async () => {
   render(<PostList />);
 
   // Should show error message instead of infinite loading
+  await waitFor(() => {
+    expect(screen.getByText(/error/i)).toBeDefined();
+  });
+});
+
+test('displays error message when the server answers with an error status', async () => {
+  // fetch() does not reject on a 404: the response just has ok set to false
+  (global.fetch as any).mockResolvedValueOnce({
+    ok: false,
+    status: 404,
+    json: async () => ({}),
+  });
+
+  render(<PostList />);
+
   await waitFor(() => {
     expect(screen.getByText(/error/i)).toBeDefined();
   });

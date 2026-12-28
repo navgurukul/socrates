@@ -1,77 +1,51 @@
-import { getCurrentUser } from "@/lib/auth/get-user";
+import { z } from "zod";
+import { enforceAiRateLimit, readAiBody } from "@/lib/ai/guard";
 import { createLearningInsight } from "@/lib/ai/insights";
-import type { DebugTrace } from "@/lib/store/debugTraceStore";
+import { getCurrentUser } from "@/lib/auth/get-user";
+import { isKnownChallenge } from "@/lib/content/known";
 
 export const maxDuration = 30;
+
+const insightRequest = z.object({
+  challengeId: z.string().refine(isKnownChallenge),
+  attemptCount: z.number().int().min(1).max(1000),
+  trace: z.object({
+    startedAt: z.number(),
+    completedAt: z.number().optional(),
+    // Only the kind of each event is used
+    events: z.array(z.object({ type: z.string() })).max(5000),
+  }),
+});
 
 /**
  * POST /api/insight
  *
- * Triggered when a user wins a battle.
- * Analyzes debug trace and creates a learning insight + embedding.
+ * Called after a win. Turns the debug trace into a learning insight that the
+ * tutor can recall later.
  */
 export async function POST(req: Request) {
-  try {
-    // 1. Get current user
-    const user = await getCurrentUser();
+  const user = await getCurrentUser();
+  if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 
-    if (!user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-
-    // 2. Parse request body
-    const body = await req.json();
-    const { challengeId, trace, attemptCount, code } = body as {
-      challengeId: string;
-      trace: DebugTrace;
-      attemptCount: number;
-      code: Record<string, string>;
-    };
-
-    // 3. Validate required fields
-    if (!challengeId || !trace || !attemptCount) {
-      return new Response(
-        JSON.stringify({
-          error: "Missing required fields: challengeId, trace, attemptCount",
-        }),
-        { status: 400, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
-    // 4. Generate and store insight (best-effort)
-    const result = await createLearningInsight({
-      userId: user.id,
-      challengeId,
-      trace,
-      attemptCount,
-      code,
-    });
-
-    if (!result.success) {
-      console.error("[Insight API] Failed to create insight:", result.error);
-      // Don't fail the request - this is background processing
-      return new Response(JSON.stringify({ ok: true, warning: result.error }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-
-    return new Response(
-      JSON.stringify({ ok: true, insightId: result.insightId }),
-      { status: 200, headers: { "Content-Type": "application/json" } }
-    );
-  } catch (error) {
-    console.error("[Insight API Error]", error);
-    // Best-effort endpoint - don't fail the battle completion
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        warning: error instanceof Error ? error.message : "Unknown error",
-      }),
-      { status: 200, headers: { "Content-Type": "application/json" } }
-    );
+  const parsed = await readAiBody(req);
+  if ("response" in parsed) return parsed.response;
+  const request = insightRequest.safeParse(parsed.body);
+  if (!request.success) {
+    return Response.json({ error: "Invalid request" }, { status: 400 });
   }
+
+  const limited = await enforceAiRateLimit(user.id, "insight");
+  if (limited) return limited;
+
+  // Best effort: a failure here must not get in the way of a finished battle.
+  // createLearningInsight logs the reason; clients don't get the details.
+  const result = await createLearningInsight({
+    userId: user.id,
+    ...request.data,
+  });
+  return Response.json(
+    result.success
+      ? { ok: true, insightId: result.insightId }
+      : { ok: true, warning: "Insight not created" }
+  );
 }

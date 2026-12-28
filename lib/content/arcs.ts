@@ -167,10 +167,112 @@ export const brokenUserFlowsArc: Arc = {
 };
 
 // ============================================
+// WEB FUNDAMENTALS & MACHINE LEARNING TRACK ARCS
+// ============================================
+
+export const htmlStructureArc: Arc = {
+  id: "html-structure",
+  trackId: "web-fundamentals",
+  title: "HTML Structure",
+  description:
+    "Repair forms, labels and buttons so the page works for everyone.",
+  mentalModel:
+    "HTML describes meaning. The browser gives you behaviour for free when the meaning is right.",
+  order: 1,
+};
+
+export const cssLayoutArc: Arc = {
+  id: "css-layout-and-cascade",
+  trackId: "web-fundamentals",
+  title: "CSS Layout & Cascade",
+  description:
+    "Find out why a style is ignored and why things are not where you put them.",
+  mentalModel:
+    "A style only applies if its selector wins and its property makes sense for that box.",
+  order: 2,
+};
+
+export const javascriptEssentialsArc: Arc = {
+  id: "javascript-essentials",
+  trackId: "web-fundamentals",
+  title: "JavaScript Essentials",
+  description:
+    "Track down sorting, async and shared-state bugs in plain JavaScript.",
+  mentalModel:
+    "Know what a function returns, when it runs, and which objects it changes.",
+  order: 3,
+};
+
+export const mlDataArc: Arc = {
+  id: "ml-data",
+  trackId: "machine-learning",
+  title: "Preparing Data",
+  description:
+    "Scale features and split data so a model can learn, and so you can trust its score.",
+  mentalModel:
+    "A model is only as honest as the data you train and test it on.",
+  order: 1,
+};
+
+export const mlRegressionArc: Arc = {
+  id: "ml-regression",
+  trackId: "machine-learning",
+  title: "Predicting Numbers",
+  description:
+    "Measure error and reduce it step by step with gradient descent.",
+  mentalModel:
+    "Learning is making a loss smaller, one small step at a time.",
+  order: 2,
+};
+
+export const mlClassificationArc: Arc = {
+  id: "ml-classification",
+  trackId: "machine-learning",
+  title: "Predicting Labels",
+  description:
+    "Classify by neighbours, and measure whether a classifier is useful.",
+  mentalModel:
+    "Accuracy alone can lie. Ask what was flagged and what was missed.",
+  order: 3,
+};
+
+export const mlClusteringArc: Arc = {
+  id: "ml-clustering",
+  trackId: "machine-learning",
+  title: "Finding Groups",
+  description:
+    "Discover groups in data that has no labels.",
+  mentalModel:
+    "Assign points, move the centres, repeat until nothing changes.",
+  order: 4,
+};
+
+export const mlNeuralNetworksArc: Arc = {
+  id: "ml-neural-networks",
+  trackId: "machine-learning",
+  title: "Neural Networks",
+  description:
+    "Build up from one neuron to softmax and backpropagation.",
+  mentalModel:
+    "A network is simple functions in a chain. Learning walks the chain backwards.",
+  order: 5,
+};
+
+// ============================================
 // REGISTRY
 // ============================================
 
 export const allArcs: Arc[] = [
+  // Web Fundamentals
+  htmlStructureArc,
+  cssLayoutArc,
+  javascriptEssentialsArc,
+  // Machine Learning
+  mlDataArc,
+  mlRegressionArc,
+  mlClassificationArc,
+  mlClusteringArc,
+  mlNeuralNetworksArc,
   // Frontend Debugging
   foundationsArc,
   stateAndMutationsArc,

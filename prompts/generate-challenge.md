@@ -44,7 +44,7 @@ interface Challenge {
 
 ### Design Rules
 1.  **The Narrative:** Frame the bug as a real-world ticket (e.g., "The cart total is wrong," "The API retries too many times"). Avoid abstract "foo/bar" examples.
-2.  **The Broken Code:** The `index.js` file must contain a specific, logical error. It should not be a syntax error unless specified. The code should look plausible but behave incorrectly.
+2.  **The Broken Code:** The `index.js` file must contain a specific, logical error. It should not be a syntax error unless specified. The code should look plausible but behave incorrectly. Never add a comment that points at the bug or explains it.
 3.  **The Tests:**
     - Use `vitest`.
     - `index.test.js` should cover the "Happy Path" (which might already pass) and the "Bug Case" (which MUST fail).

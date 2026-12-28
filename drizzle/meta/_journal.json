@@ -15,6 +15,13 @@
       "when": 1781287946384,
       "tag": "0001_better_auth_neon",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798079533758,
+      "tag": "0002_ai_usage_versus_modes",
+      "breakpoints": true
     }
   ]
 }

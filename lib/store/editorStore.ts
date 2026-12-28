@@ -12,6 +12,7 @@ interface EditorStore extends EditorState {
   updateFile: (path: string, content: string) => void;
   createFile: (path: string) => { success: boolean; reason?: string };
   deleteFile: (path: string) => void;
+  renameFiles: (renames: Record<string, string>) => void;
   setActiveFile: (path: string) => void;
   setMonacoInstance: (monaco: Monaco) => void;
   resetEditor: () => void;
@@ -29,13 +30,16 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   setFileContents: (contents) => set({ fileContents: contents }),
 
   updateFile: (path, content) =>
-    set((state) => ({
-      fileContents: { ...state.fileContents, [path]: content },
-    })),
+    set((state) =>
+      // A late edit must not bring back a file that was just deleted
+      path in state.fileContents
+        ? { fileContents: { ...state.fileContents, [path]: content } }
+        : state
+    ),
 
   createFile: (path) => {
     const { fileContents } = get();
-    if (fileContents[path]) {
+    if (path in fileContents) {
       return { success: false, reason: "File already exists" };
     }
     set({
@@ -50,6 +54,17 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       const { [path]: _removed, ...rest } = state.fileContents;
       return { fileContents: rest };
     }),
+
+  renameFiles: (renames) =>
+    set((state) => ({
+      fileContents: Object.fromEntries(
+        Object.entries(state.fileContents).map(([path, content]) => [
+          renames[path] ?? path,
+          content,
+        ])
+      ),
+      activeFile: renames[state.activeFile] ?? state.activeFile,
+    })),
 
   setActiveFile: (path) => set({ activeFile: path }),
 

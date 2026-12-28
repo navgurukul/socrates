@@ -193,7 +193,6 @@ h1 {
 import Counter from './Counter';
 
 export default function App() {
-  // BUG: No shared state - each Counter has its own state
   return (
     <div className="app-container">
       <h1>Synchronized Counters</h1>
@@ -216,7 +215,6 @@ interface CounterProps {
 }
 
 export default function Counter({ label }: CounterProps) {
-  // BUG: Each instance has its own state
   const [count, setCount] = useState(0);
 
   return (

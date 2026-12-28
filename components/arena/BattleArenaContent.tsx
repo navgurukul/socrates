@@ -6,15 +6,19 @@ import { BattleHeader } from "./BattleHeader";
 import { SidebarPanel } from "./SidebarPanel";
 import { EditorPanel } from "./EditorPanel";
 import { PreviewPanel } from "./PreviewPanel";
+import { SuccessDialog } from "./SuccessDialog";
 import { BottomTabsPanel } from "./BottomTabsPanel";
 import {
   ResizablePanelGroup,
   ResizablePanel,
   ResizableHandle,
 } from "@/components/ui/resizable";
+import { lockedCode } from "@/lib/battleDrafts";
 import { buildFileTree } from "@/lib/fileUtils";
 import { getLanguageFromFilename } from "@/lib/utils";
+import { useIsNarrow } from "@/hooks/useIsNarrow";
 import { useBattle } from "@/hooks/useBattle";
+import { hasDevServer } from "@/lib/content/types";
 import { LAYOUT } from "@/lib/config/constants";
 import { ErrorToast } from "@/components/ui/error-toast";
 
@@ -34,8 +38,9 @@ export function BattleArenaContent() {
     renameFile,
     runTests,
     isRunning,
-    instance,
+    isEnvReady,
     previewUrl,
+    iframeKey,
     refreshPreview,
     setTerminal,
     testOutput,
@@ -45,12 +50,26 @@ export function BattleArenaContent() {
     activeBottomTab,
     setActiveBottomTab,
     source,
+    resetCode,
+    isSuccessOpen,
+    closeSuccess,
+    isVersusMode,
   } = useBattle();
+
+  const isNarrow = useIsNarrow();
 
   // Build the tree structure efficiently
   const fileTree = useMemo(() => {
-    return buildFileTree(Object.keys(fileContents));
-  }, [fileContents]);
+    // Boilerplate marked hidden stays out of the way
+    return buildFileTree(
+      Object.keys(fileContents).filter((path) => !challenge?.files[path]?.hidden)
+    );
+  }, [fileContents, challenge]);
+
+  const lockedPaths = useMemo(
+    () => Object.keys(lockedCode(challenge?.files ?? {})),
+    [challenge]
+  );
 
   // Handle user typing
   const handleCodeChange = useCallback(
@@ -76,22 +95,37 @@ export function BattleArenaContent() {
   return (
     <main className="flex h-screen flex-col bg-zinc-950 text-white">
       <ErrorToast />
+      <SuccessDialog
+        challengeId={challenge.id}
+        isDaily={source?.startsWith("daily") ?? false}
+        isOpen={isSuccessOpen}
+        onClose={closeSuccess}
+      />
       <BattleHeader
         challengeTitle={challenge.title}
         onRunTests={runTests}
         isRunning={isRunning}
-        disabled={!instance || isRunning}
+        disabled={!isEnvReady || isRunning}
+        onReset={resetCode}
+        showBack={!isVersusMode}
       />
 
-      <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
+      {/* Side by side, or stacked on phones. The key resets the panel sizes. */}
+      <ResizablePanelGroup
+        key={isNarrow ? "stacked" : "columns"}
+        direction={isNarrow ? "vertical" : "horizontal"}
+        className="flex-1 min-h-0"
+      >
         <ResizablePanel
-          defaultSize={LAYOUT.SIDEBAR_DEFAULT_SIZE}
+          defaultSize={isNarrow ? 30 : LAYOUT.SIDEBAR_DEFAULT_SIZE}
           minSize={LAYOUT.SIDEBAR_MIN_SIZE}
-          maxSize={LAYOUT.SIDEBAR_MAX_SIZE}
+          maxSize={isNarrow ? 70 : LAYOUT.SIDEBAR_MAX_SIZE}
         >
           <SidebarPanel
             challenge={challenge}
+            showHints={!isVersusMode}
             fileTree={fileTree}
+            lockedPaths={lockedPaths}
             activeFile={activeFile}
             onSelectFile={setActiveFile}
             onCreateFile={createFile}
@@ -100,11 +134,11 @@ export function BattleArenaContent() {
           />
         </ResizablePanel>
 
-        <ResizableHandle className="bg-zinc-800" />
+        <ResizableHandle withHandle={isNarrow} className="bg-zinc-800" />
 
         <ResizablePanel
-          defaultSize={LAYOUT.EDITOR_DEFAULT_SIZE}
-          minSize={LAYOUT.EDITOR_MIN_SIZE}
+          defaultSize={isNarrow ? 35 : LAYOUT.EDITOR_DEFAULT_SIZE}
+          minSize={isNarrow ? 10 : LAYOUT.EDITOR_MIN_SIZE}
         >
           <EditorPanel
             activeFile={activeFile}
@@ -122,17 +156,21 @@ export function BattleArenaContent() {
         />
 
         <ResizablePanel
-          defaultSize={LAYOUT.PREVIEW_DEFAULT_SIZE}
+          defaultSize={isNarrow ? 35 : LAYOUT.PREVIEW_DEFAULT_SIZE}
           minSize={LAYOUT.PREVIEW_MIN_SIZE}
         >
-          <ResizablePanelGroup direction="vertical" className="h-full">
+          <ResizablePanelGroup
+            direction={isNarrow ? "horizontal" : "vertical"}
+            className="h-full"
+          >
             <ResizablePanel
               defaultSize={LAYOUT.BOTTOM_PANEL_DEFAULT_SIZE}
               minSize={LAYOUT.BOTTOM_PANEL_MIN_SIZE}
             >
               <PreviewPanel
+                hasPreview={hasDevServer(challenge.files)}
                 previewUrl={previewUrl}
-                iframeKey={0}
+                iframeKey={iframeKey}
                 onRefresh={refreshPreview}
               />
             </ResizablePanel>

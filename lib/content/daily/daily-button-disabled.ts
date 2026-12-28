@@ -191,10 +191,11 @@ export default function RegistrationForm() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const isFormValid = 
-    email.length > 0 || 
-    password.length >= 8 || 
-    confirmPassword.length >= 8;
+  // Every rule has to hold before the form can be submitted
+  const isFormValid =
+    email.length > 0 &&
+    password.length >= 8 &&
+    password !== confirmPassword;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -272,6 +273,22 @@ test('enables submit button when form is valid', () => {
   fireEvent.change(confirmInput, { target: { value: 'password123' } });
 
   expect(submitButton.disabled).toBe(false);
+});
+
+test('keeps submit button disabled while the form is invalid', () => {
+  render(<RegistrationForm />);
+
+  const submit = screen.getByTestId('submit-btn') as HTMLButtonElement;
+  const email = screen.getByLabelText(/email/i);
+  const password = screen.getByLabelText(/^password/i);
+  const confirm = screen.getByLabelText(/confirm/i);
+
+  fireEvent.change(email, { target: { value: 'user@example.com' } });
+  expect(submit.disabled).toBe(true);
+
+  fireEvent.change(password, { target: { value: 'password123' } });
+  fireEvent.change(confirm, { target: { value: 'different123' } });
+  expect(submit.disabled).toBe(true);
 });`,
       },
     },

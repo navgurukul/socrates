@@ -1,0 +1,643 @@
+{
+  "ml-feature-scaling": [
+    {
+      "file": "src/scale.js",
+      "replace": [
+        [
+          "  return mean(values.map((v) => (v - m) ** 2));",
+          "  return Math.sqrt(mean(values.map((v) => (v - m) ** 2)));"
+        ]
+      ]
+    }
+  ],
+  "ml-train-test-leak": [
+    {
+      "file": "src/split.js",
+      "replace": [
+        [
+          "rows.slice(0, rows.length);",
+          "rows.slice(0, rows.length - testSize);"
+        ]
+      ]
+    }
+  ],
+  "ml-loss-cancels-out": [
+    {
+      "file": "src/loss.js",
+      "replace": [
+        [
+          "total += error;",
+          "total += error ** 2;"
+        ]
+      ]
+    }
+  ],
+  "ml-gradient-uphill": [
+    {
+      "file": "src/train.js",
+      "replace": [
+        [
+          "model.weight +=",
+          "model.weight -="
+        ],
+        [
+          "model.bias +=",
+          "model.bias -="
+        ]
+      ]
+    }
+  ],
+  "ml-knn-far-neighbours": [
+    {
+      "file": "src/knn.js",
+      "replace": [
+        [
+          "distance(b.point, point) - distance(a.point, point)",
+          "distance(a.point, point) - distance(b.point, point)"
+        ]
+      ]
+    }
+  ],
+  "ml-precision-recall": [
+    {
+      "file": "src/metrics.js",
+      "replace": [
+        [
+          "precision: truePositives / (truePositives + falseNegatives)",
+          "precision: truePositives / (truePositives + falsePositives)"
+        ],
+        [
+          "recall: truePositives / (truePositives + falsePositives)",
+          "recall: truePositives / (truePositives + falseNegatives)"
+        ]
+      ]
+    }
+  ],
+  "ml-kmeans-stuck": [
+    {
+      "file": "src/kmeans.js",
+      "replace": [
+        [
+          "/ points.length",
+          "/ group.length"
+        ]
+      ]
+    }
+  ],
+  "ml-perceptron-bias": [
+    {
+      "file": "src/neuron.js",
+      "replace": [
+        [
+          "        (w, i) => w + learningRate * error * inputs[i]\n      );\n",
+          "        (w, i) => w + learningRate * error * inputs[i]\n      );\n      neuron.bias += learningRate * error;\n"
+        ]
+      ]
+    }
+  ],
+  "ml-softmax-nan": [
+    {
+      "file": "src/softmax.js",
+      "replace": [
+        [
+          "  const powers = scores.map((score) => Math.exp(score));",
+          "  const highest = Math.max(...scores);\n  const powers = scores.map((score) => Math.exp(score - highest));"
+        ]
+      ]
+    }
+  ],
+  "ml-backprop-chain-rule": [
+    {
+      "file": "src/network.js",
+      "replace": [
+        [
+          "outputDelta * network.outputWeight;",
+          "outputDelta * network.outputWeight * hidden * (1 - hidden);"
+        ]
+      ]
+    }
+  ],
+  "html-unlinked-labels": [
+    {
+      "file": "index.html",
+      "replace": [
+        [
+          "<input name=\"email\"",
+          "<input id=\"email\" name=\"email\""
+        ],
+        [
+          "for=\"pass\"",
+          "for=\"password\""
+        ]
+      ]
+    }
+  ],
+  "html-form-reloads": [
+    {
+      "file": "index.html",
+      "replace": [
+        [
+          "<button id=\"show\">",
+          "<button id=\"show\" type=\"button\">"
+        ],
+        [
+          "type=\"email\" />",
+          "type=\"email\" required />"
+        ]
+      ]
+    }
+  ],
+  "css-specificity-war": [
+    {
+      "file": "src/styles.css",
+      "replace": [
+        [
+          "\n.primary {",
+          "\n#checkout .primary {"
+        ]
+      ]
+    }
+  ],
+  "css-centre-the-card": [
+    {
+      "file": "src/styles.css",
+      "replace": [
+        [
+          ".screen {\n",
+          ".screen {\n  display: flex;\n  min-height: 100vh;\n"
+        ]
+      ]
+    }
+  ],
+  "js-sorting-numbers": [
+    {
+      "file": "src/leaderboard.js",
+      "replace": [
+        [
+          "scores.sort().reverse()",
+          "[...scores].sort((a, b) => b - a)"
+        ]
+      ]
+    }
+  ],
+  "js-foreach-await": [
+    {
+      "file": "src/cart.js",
+      "replace": [
+        [
+          "  let total = 0;\n\n  productIds.forEach(async (id) => {\n    const price = await fetchPrice(id);\n    total += price;\n  });\n\n  return total;",
+          "  const prices = await Promise.all(productIds.map((id) => fetchPrice(id)));\n  return prices.reduce((sum, price) => sum + price, 0);"
+        ]
+      ]
+    }
+  ],
+  "js-shared-state": [
+    {
+      "file": "src/users.js",
+      "replace": [
+        [
+          "return { name, ...defaults };",
+          "return { name, ...structuredClone(defaults) };"
+        ]
+      ]
+    }
+  ],
+  "sec-comment-xss": [
+    {
+      "file": "src/comment.js",
+      "replace": [
+        [
+          "  return text.replace('<', '&lt;').replace('>', '&gt;');",
+          "  return text\n    .replaceAll('&', '&amp;')\n    .replaceAll('<', '&lt;')\n    .replaceAll('>', '&gt;')\n    .replaceAll('\"', '&quot;')\n    .replaceAll(\"'\", '&#39;');"
+        ]
+      ]
+    }
+  ],
+  "sec-sql-injection": [
+    {
+      "file": "src/login.js",
+      "replace": [
+        [
+          "text: `SELECT id FROM users WHERE email = '${email}' AND password_hash = '${passwordHash}'`",
+          "text: 'SELECT id FROM users WHERE email = $1 AND password_hash = $2'"
+        ],
+        [
+          "values: [],",
+          "values: [email, passwordHash],"
+        ]
+      ]
+    }
+  ],
+  "sec-open-redirect": [
+    {
+      "file": "src/redirect.js",
+      "replace": [
+        [
+          "  if (next.startsWith(SITE) || next.startsWith('/')) {\n    return next;\n  }\n  return '/';",
+          "  try {\n    const url = new URL(next, SITE);\n    return url.origin === SITE ? url.pathname + url.search : '/';\n  } catch {\n    return '/';\n  }"
+        ]
+      ]
+    }
+  ],
+  "button-disabled-incorrectly": [
+    {
+      "file": "src/RegistrationForm.tsx",
+      "replace": [
+        [
+          "password !== confirmPassword",
+          "password === confirmPassword"
+        ]
+      ]
+    }
+  ],
+  "daily-button-disabled-incorrectly": [
+    {
+      "file": "src/RegistrationForm.tsx",
+      "replace": [
+        [
+          "password !== confirmPassword",
+          "password === confirmPassword"
+        ]
+      ]
+    }
+  ],
+  "slow-render": [
+    {
+      "file": "src/HeavyList.tsx",
+      "replace": [
+        [
+          "({ items }: { items: any[] }) => {",
+          "React.memo(({ items }: { items: any[] }) => {"
+        ],
+        [
+          "    </div>\n  );\n};",
+          "    </div>\n  );\n});"
+        ]
+      ]
+    }
+  ],
+  "broken-counter": [
+    {
+      "file": "src/Counter.tsx",
+      "replace": [
+        [
+          "        {initialValue}\n",
+          "        {count}\n"
+        ]
+      ]
+    }
+  ],
+  "daily-broken-counter": [
+    {
+      "file": "src/Counter.tsx",
+      "replace": [
+        [
+          "        {initialValue}\n",
+          "        {count}\n"
+        ]
+      ]
+    }
+  ],
+  "stale-search-results": [
+    {
+      "file": "src/Search.tsx",
+      "replace": [
+        [
+          "    searchApi(query).then(res => {\n",
+          "    let current = true;\n    searchApi(query).then(res => {\n      if (!current) return;\n"
+        ],
+        [
+          "      setLoading(false);\n    });\n",
+          "      setLoading(false);\n    });\n    return () => {\n      current = false;\n    };\n"
+        ]
+      ]
+    }
+  ],
+  "shopping-cart-bug": [
+    {
+      "file": "src/Cart.tsx",
+      "replace": [
+        [
+          "  }, []);",
+          "  }, [items]);"
+        ]
+      ]
+    }
+  ],
+  "daily-shopping-cart-bug": [
+    {
+      "file": "src/Cart.tsx",
+      "replace": [
+        [
+          "  }, []);",
+          "  }, [items]);"
+        ]
+      ]
+    }
+  ],
+  "list-rendering-mismatch": [
+    {
+      "file": "src/TodoList.tsx",
+      "replace": [
+        [
+          "key={index}",
+          "key={todo.id}"
+        ]
+      ]
+    }
+  ],
+  "daily-list-rendering-mismatch": [
+    {
+      "file": "src/TodoList.tsx",
+      "replace": [
+        [
+          "key={index}",
+          "key={todo.id}"
+        ]
+      ]
+    }
+  ],
+  "stale-currency-display": [
+    {
+      "file": "src/PriceFormatter.tsx",
+      "replace": [
+        [
+          "const [formattedPrice] = useState(() => {",
+          "const formattedPrice = (() => {"
+        ],
+        [
+          "    }).format(value);\n  });",
+          "    }).format(value);\n  })();"
+        ]
+      ]
+    }
+  ],
+  "console-error-production": [
+    {
+      "file": "src/UserCard.tsx",
+      "replace": [
+        [
+          "user.avatar.startsWith('http') \n    ? user.avatar \n    : `/avatars/${user.avatar}`",
+          "user.avatar?.startsWith('http')\n    ? user.avatar\n    : `/avatars/${user.avatar ?? 'default.png'}`"
+        ]
+      ]
+    }
+  ],
+  "filter-not-working": [
+    {
+      "file": "src/ProductList.tsx",
+      "replace": [
+        [
+          "    product.name.toLowerCase()",
+          "    return product.name.toLowerCase()"
+        ]
+      ]
+    }
+  ],
+  "test-assertion-mismatch": [
+    {
+      "file": "src/Status.tsx",
+      "replace": [
+        [
+          "\"online\" : \"offline\"",
+          "\"Online\" : \"Offline\""
+        ]
+      ]
+    }
+  ],
+  "network-silent-failure": [
+    {
+      "file": "src/PostList.tsx",
+      "replace": [
+        [
+          "  const [loading, setLoading] = useState(true);",
+          "  const [loading, setLoading] = useState(true);\n  const [failed, setFailed] = useState(false);"
+        ],
+        [
+          "      .then(res => res.json())",
+          "      .then(res => {\n        if (!res.ok) throw new Error(`HTTP ${res.status}`);\n        return res.json();\n      })"
+        ],
+        [
+          "        setLoading(false);\n      });",
+          "        setLoading(false);\n      })\n      .catch(() => {\n        setFailed(true);\n        setLoading(false);\n      });"
+        ],
+        [
+          "  if (loading) {",
+          "  if (failed) return <p>Error: could not load posts.</p>;\n\n  if (loading) {"
+        ]
+      ]
+    }
+  ],
+  "total-calculator-off": [
+    {
+      "file": "src/Invoice.tsx",
+      "replace": [
+        [
+          "${subtotal}</span>",
+          "${subtotal.toFixed(2)}</span>"
+        ],
+        [
+          "${tax}</span>",
+          "${tax.toFixed(2)}</span>"
+        ],
+        [
+          "${total}</span>",
+          "${total.toFixed(2)}</span>"
+        ]
+      ]
+    }
+  ],
+  "login-spinner-bug": [
+    {
+      "file": "src/App.tsx",
+      "replace": [
+        [
+          "      setError('Failed to login');\n    }",
+          "      setError('Failed to login');\n    } finally {\n      setLoading(false);\n    }"
+        ]
+      ]
+    }
+  ],
+  "lighthouse-performance": [
+    {
+      "file": "src/ImageGallery.tsx",
+      "replace": [
+        [
+          "4000/3000?random=1",
+          "800/600?random=1"
+        ],
+        [
+          "4000/3000?random=2",
+          "800/600?random=2"
+        ],
+        [
+          "4000/3000?random=3",
+          "800/600?random=3"
+        ],
+        [
+          "4000/3000?random=4",
+          "800/600?random=4"
+        ],
+        [
+          "4000/3000?random=5",
+          "800/600?random=5"
+        ],
+        [
+          "4000/3000?random=6",
+          "800/600?random=6"
+        ],
+        [
+          "            className=\"gallery-img\"",
+          "            className=\"gallery-img\"\n            width={800}\n            height={600}\n            loading=\"lazy\""
+        ]
+      ]
+    }
+  ],
+  "tag-list-direct-mutation": [
+    {
+      "file": "src/TagInput.tsx",
+      "replace": [
+        [
+          "    tags.splice(indexToRemove, 1);\n    setTags(tags);",
+          "    setTags(tags.filter((_, i) => i !== indexToRemove));"
+        ]
+      ]
+    }
+  ],
+  "gallery-filter-logic": [
+    {
+      "file": "src/ProductGallery.tsx",
+      "replace": [
+        [
+          "displayedProducts.filter(p",
+          "products.filter(p"
+        ]
+      ]
+    }
+  ],
+  "mutation-surprise": [
+    {
+      "file": "src/DrawingApp.tsx",
+      "replace": [
+        [
+          "    shapes.push(newShape);\n    setShapes(shapes);",
+          "    const nextShapes = [...shapes, newShape];\n    setShapes(nextShapes);"
+        ],
+        [
+          "    history.push(shapes);\n    setHistory(history);\n    setHistoryIndex(history.length - 1);",
+          "    const nextHistory = [...history.slice(0, historyIndex + 1), nextShapes];\n    setHistory(nextHistory);\n    setHistoryIndex(nextHistory.length - 1);"
+        ]
+      ]
+    }
+  ],
+  "state-sync-broken": [
+    {
+      "file": "src/App.tsx",
+      "replace": [
+        [
+          "import React from 'react';",
+          "import React, { useState } from 'react';"
+        ],
+        [
+          "export default function App() {",
+          "export default function App() {\n  const [count, setCount] = useState(0);\n  const increment = () => setCount((c) => c + 1);"
+        ],
+        [
+          "<Counter label=\"Counter A\" />",
+          "<Counter label=\"Counter A\" count={count} onIncrement={increment} />"
+        ],
+        [
+          "<Counter label=\"Counter B\" />",
+          "<Counter label=\"Counter B\" count={count} onIncrement={increment} />"
+        ]
+      ]
+    },
+    {
+      "file": "src/Counter.tsx",
+      "replace": [
+        [
+          "  label: string;\n",
+          "  label: string;\n  count: number;\n  onIncrement: () => void;\n"
+        ],
+        [
+          "Counter({ label }: CounterProps)",
+          "Counter({ label, count, onIncrement }: CounterProps)"
+        ],
+        [
+          "  const [count, setCount] = useState(0);\n",
+          ""
+        ],
+        [
+          "onClick={() => setCount(count + 1)}",
+          "onClick={onIncrement}"
+        ]
+      ]
+    }
+  ],
+  "daily-last-page-missing": [
+    {
+      "file": "src/pages.js",
+      "replace": [
+        [
+          "Math.floor",
+          "Math.ceil"
+        ]
+      ]
+    }
+  ],
+  "daily-free-shipping-charged": [
+    {
+      "file": "src/shipping.js",
+      "replace": [
+        [
+          "shipping || ",
+          "shipping ?? "
+        ]
+      ]
+    }
+  ],
+  "daily-debounce-fires-all": [
+    {
+      "file": "src/debounce.js",
+      "replace": [
+        [
+          "  return (...args) => {\n    setTimeout(",
+          "  let timer;\n  return (...args) => {\n    clearTimeout(timer);\n    timer = setTimeout("
+        ]
+      ]
+    }
+  ],
+  "daily-invite-month-off": [
+    {
+      "file": "src/invite.js",
+      "replace": [
+        [
+          "new Date(year, month, day,",
+          "new Date(year, month - 1, day,"
+        ]
+      ]
+    }
+  ],
+  "daily-word-count-spaces": [
+    {
+      "file": "src/words.js",
+      "replace": [
+        [
+          "  return text.split(' ').length;",
+          "  const trimmed = text.trim();\n  return trimmed === '' ? 0 : trimmed.split(/\\s+/).length;"
+        ]
+      ]
+    }
+  ],
+  "daily-duplicate-emails": [
+    {
+      "file": "src/emails.js",
+      "replace": [
+        [
+          "  return [...new Set(emails)];",
+          "  const seen = new Set();\n  return emails.filter((email) => {\n    const key = email.trim().toLowerCase();\n    if (seen.has(key)) return false;\n    seen.add(key);\n    return true;\n  });"
+        ]
+      ]
+    }
+  ]
+}

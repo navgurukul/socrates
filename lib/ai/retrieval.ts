@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { db } from "@/lib/db";
 import { embeddings, userMemories } from "@/lib/db/schema";
@@ -51,7 +51,12 @@ export async function retrieveUserInsights(params: {
           )})`,
         })
         .from(embeddings)
-        .innerJoin(userMemories, eq(embeddings.referenceId, userMemories.id))
+        // reference_id is text and user_memories.id is uuid; Postgres has no
+        // text = uuid operator, so the cast is required.
+        .innerJoin(
+          userMemories,
+          sql`${embeddings.referenceId} = ${userMemories.id}::text`
+        )
         .where(
           and(
             eq(embeddings.userId, userId),

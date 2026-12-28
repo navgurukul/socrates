@@ -7,18 +7,18 @@ export const dailyListRendering: Challenge = {
   id: "daily-list-rendering-mismatch",
   title: "Daily: List Rendering Mismatch",
   description: `
-# Daily Bug: List Items Duplicating
+# Daily Bug: Notes Jump to the Wrong Todo
 
 **Severity:** Medium  
 **Component:** \`TodoList.tsx\`
 
 ## Context
-When users add new items to the todo list, sometimes the list shows duplicate items or items appear in the wrong order after editing.
+Users write a note next to a todo. When they delete a different todo, the note jumps to the wrong item or disappears.
 
 ## Instructions
 1. Run the **Preview**.
-2. Add a few todo items. Notice React warnings in the console.
-3. Try editing or deleting items. Notice unexpected behavior.
+2. Type a note next to "Walk the dog".
+3. Delete "Buy groceries". The note does not stay with its todo.
 4. Fix the bug in \`src/TodoList.tsx\`.
 5. Run Tests to verify.
   `,
@@ -225,7 +225,7 @@ export default function TodoList() {
         {todos.map((todo, index) => (
           <div className="todo-item" key={index}>
             <span>{todo.text}</span>
-            {/* Uncontrolled note field: its DOM state must stay with the todo */}
+            {/* The note is typed straight into the page, not kept in state */}
             <input className="note" aria-label={\`note for \${todo.text}\`} placeholder="note" />
             <button className="btn btn-delete" onClick={() => deleteTodo(todo.id)}>
               Delete
@@ -246,10 +246,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import TodoList from './TodoList';
 
-// Using the array index as a React key reuses DOM nodes by position, not by
-// item identity. When a row is removed, the wrong row's uncontrolled DOM state
-// is preserved. Keying by a stable id (todo.id) fixes it.
-test('preserves per-item input state across deletion (stable keys)', () => {
+test('a note stays with its todo when another todo is deleted', () => {
   render(<TodoList />);
 
   const note = screen.getByLabelText('note for Walk the dog') as HTMLInputElement;

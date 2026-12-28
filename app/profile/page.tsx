@@ -6,12 +6,14 @@ import { ActivityHeatmap } from "@/components/profile/ActivityHeatmap";
 import { BattleHistory } from "@/components/profile/BattleHistory";
 import { BackButton, PageContainer, PageNavSection } from "@/components/common";
 
+export const metadata = { title: "Your Profile | Bug Battle Arena" };
+
 export default async function ProfilePage() {
   const profileData = await getUserProfile();
 
   // Redirect to home if user is not authenticated
   if (!profileData) {
-    redirect("/?auth_error=Please sign in to view your profile");
+    redirect("/?auth_error=sign_in_required");
   }
 
   return (

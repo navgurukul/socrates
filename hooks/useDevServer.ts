@@ -54,7 +54,11 @@ export function useDevServer(
         hasServerListenerRef.current = true;
       }
 
-      // 2. Spawn the dev server process
+      // 2. Replace any server left over from the previous battle
+      serverProcessRef.current?.kill();
+      serverProcessRef.current = null;
+      setPreviewUrl(null);
+
       log("\x1b[35m[System] Starting Preview Server...\x1b[0m");
       const process = await instance.spawn("npm", ["run", "dev"]);
       serverProcessRef.current = process;
