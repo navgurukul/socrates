@@ -54,7 +54,7 @@ export const staleCurrencyDisplayBattle: Battle = {
       "readOnly": true,
       "hidden": true,
       "file": {
-        "contents": "import React from 'react'\nimport ReactDOM from 'react-dom/client'\nimport PriceFormatter from './PriceFormatter.tsx'\nimport './index.css'\n\nReactDOM.createRoot(document.getElementById('root')!).render(\n  <React.StrictMode>\n    <PriceFormatter value={100} currency=\"EUR\" />\n  </React.StrictMode>,\n)"
+        "contents": "import React, { useState } from 'react'\nimport ReactDOM from 'react-dom/client'\nimport PriceFormatter from './PriceFormatter.tsx'\nimport './index.css'\n\nfunction Demo() {\n  const [currency, setCurrency] = useState('USD')\n  return (\n    <div className=\"container\">\n      <PriceFormatter value={100} currency={currency} />\n      <p>Selected: {currency}</p>\n      {['USD', 'EUR', 'GBP'].map((code) => (\n        <button key={code} className=\"btn\" onClick={() => setCurrency(code)}>\n          {code}\n        </button>\n      ))}\n    </div>\n  )\n}\n\nReactDOM.createRoot(document.getElementById('root')!).render(<Demo />)\n"
       }
     },
     "src/index.css": {

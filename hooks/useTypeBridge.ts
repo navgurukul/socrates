@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { WebContainer } from "@webcontainer/api";
 import { Monaco } from "@monaco-editor/react";
 import { createLogger } from "@/lib/logger";
@@ -31,6 +31,8 @@ declare module 'vitest' {
     not: Assertion<T>;
     resolves: Assertion<T>;
     rejects: Assertion<T>;
+    /** Other matchers, including jest-dom's */
+    [matcher: string]: any;
   }
 
   export type ExpectStatic = {
@@ -41,7 +43,10 @@ declare module 'vitest' {
   export const expect: ExpectStatic;
   export function describe(name: string, fn: () => void): void;
   export function it(name: string, fn: () => void | Promise<void>): void;
-  export function test(name: string, fn: () => void | Promise<void>): void;
+  export const test: {
+    (name: string, fn: (...args: any[]) => void | Promise<void>): void;
+    each(cases: any): (name: string, fn: (...args: any[]) => void | Promise<void>) => void;
+  };
   export function beforeEach(fn: () => void | Promise<void>): void;
   export function afterEach(fn: () => void | Promise<void>): void;
   export function beforeAll(fn: () => void | Promise<void>): void;
@@ -59,7 +64,7 @@ declare module 'vitest' {
     advanceTimersByTime(ms: number): void;
     runAllTimers(): void;
   }
-  export const vi: Vi;
+  export const vi: Vi & { [helper: string]: any };
 }
 `;
 
@@ -85,6 +90,8 @@ declare module '@testing-library/react' {
 
   export function render(ui: ReactElement, options?: RenderOptions): RenderResult;
   export function cleanup(): void;
+  export function act(callback: () => void | Promise<void>): Promise<void>;
+  export function within(element: HTMLElement): Screen;
 
   export interface Screen {
     getByText(text: string | RegExp): HTMLElement;
@@ -98,7 +105,8 @@ declare module '@testing-library/react' {
     getByPlaceholderText(text: string | RegExp): HTMLElement;
     getByDisplayValue(value: string | RegExp): HTMLElement;
     getAllByText(text: string | RegExp): HTMLElement[];
-    getAllByRole(role: string): HTMLElement[];
+    getAllByRole(role: string, options?: { name?: string | RegExp }): HTMLElement[];
+    [query: string]: any;
   }
 
   export const screen: Screen;
@@ -296,9 +304,36 @@ declare global {
 export {};
 `;
 
-export function useTypeBridge() {
+/** Packages that battles import but learners don't need completion for. */
+const UNTYPED_MODULES_DTS = [
+  "react-dom/client",
+  "lucide-react",
+  "vite",
+  "vitest/config",
+  "@vitejs/plugin-react",
+  "@testing-library/jest-dom",
+]
+  .map((name) => `declare module "${name}";`)
+  .join("\n");
+
+/**
+ * Until the packages' types are loaded, every import looks like an error. Those
+ * red underlines would send learners after the wrong bug, so only syntax is
+ * checked until then.
+ */
+function setTypeChecking(monaco: Monaco, enabled: boolean) {
+  const options = { noSemanticValidation: !enabled };
+  monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions(options);
+  monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions(options);
+}
+
+export function useTypeBridge(monaco: Monaco | null) {
   // Track injection state per WebContainer instance to prevent duplicate injections in Strict Mode
   const injectionMapRef = useRef(new WeakMap<WebContainer, boolean>());
+
+  useEffect(() => {
+    if (monaco) setTypeChecking(monaco, false);
+  }, [monaco]);
 
   /**
    * Helper to add types to BOTH typescript and javascript defaults
@@ -422,6 +457,11 @@ export function useTypeBridge() {
         jsx: monaco.languages.typescript.JsxEmit.React,
         typeRoots: ["node_modules/@types"],
         strict: true,
+        // These type stubs are loose, so event handlers in correct code would be
+        // reported as untyped
+        noImplicitAny: false,
+        allowUmdGlobalAccess: true,
+        allowImportingTsExtensions: true,
         skipLibCheck: true,
         allowSyntheticDefaultImports: true,
       };
@@ -433,7 +473,9 @@ export function useTypeBridge() {
       monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
         ...compilerOptions,
         allowJs: true,
-        checkJs: true,
+        // Plain JavaScript has no types to check. With this on, every
+        // parameter of correct code was underlined as an error.
+        checkJs: false,
       });
 
       // Enable eager model sync for better type resolution
@@ -503,6 +545,13 @@ export function useTypeBridge() {
       // Instead of forcing a full refresh, Monaco's type system will automatically
       // revalidate when new type definitions are added via addExtraLib.
       // The eager model sync setting ensures types are picked up quickly.
+        addExtraLib(
+          monaco,
+          UNTYPED_MODULES_DTS,
+          "file:///node_modules/@types/battle-modules/index.d.ts"
+        );
+
+        setTypeChecking(monaco, true);
         logger.debug("Injection complete.");
       } catch (error) {
         // On error, remove the injection mark to allow retry

@@ -6,17 +6,17 @@ export const filterNotWorkingBattle: Battle = {
   arcId: "js-logic-and-state",
   title: "Filter Not Working",
   description: `
-# Bug Report: Search Filter Shows All Results
+# Bug Report: The Product List Is Empty
 
 **Severity:** Medium  
 **Component:** \`ProductList.tsx\`
 
 ## Context
-Users report that the search filter doesn't work—typing in the search box shows all products regardless of the search term.
+The page says "0 results", whatever you search for. The products are there in the code, but the search filter removes every one of them.
 
 ## Instructions
-1. Run the **Preview** and observe all products displayed
-2. Type "macbook" in the search box (notice all products still show)
+1. Open the **Preview**. No products are shown.
+2. Type "macbook" in the search box. Still nothing.
 3. **Right-click** → **Inspect** → Open **Console tab**
 4. Add \`console.log\` to debug the filter callback return value
 5. Fix the filter logic in \`src/ProductList.tsx\`

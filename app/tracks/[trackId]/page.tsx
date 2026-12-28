@@ -1,3 +1,4 @@
+import { getTrack } from "@/lib/content/tracks";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { TrackHeader } from "@/components/tracks/TrackHeader";
@@ -61,6 +62,16 @@ export default async function TrackDetailPage({
       </Suspense>
     </PageContainer>
   );
+}
+
+export async function generateMetadata({ params }: TrackDetailPageProps) {
+  const track = getTrack((await params).trackId);
+  return track
+    ? {
+        title: `${track.title} | Bug Battle Arena`,
+        description: track.description,
+      }
+    : {};
 }
 
 // Generate static params for known tracks

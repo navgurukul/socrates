@@ -102,7 +102,9 @@ export function useChallengeSetup(
 
       // 1. Install packages. This writes its own package.json, so it has to
       //    happen before the battle's files are mounted.
-      log("\x1b[33m[System] Preparing packages...\x1b[0m");
+      log(
+        "\x1b[33m[System] Preparing packages. The first time can take a minute or two...\x1b[0m"
+      );
       try {
         await ensurePackages(
           instance,

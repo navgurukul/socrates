@@ -216,6 +216,7 @@ function DailyCard({ item }: { item: DailyBattleCarouselItem }) {
                 >
                   <Button
                     size="icon"
+                    aria-label="Play today's battle"
                     className="w-10 h-10 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg"
                   >
                     <Play className="w-4 h-4 fill-current" />
@@ -229,6 +230,7 @@ function DailyCard({ item }: { item: DailyBattleCarouselItem }) {
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={`Practise the battle of ${item.dateLabel}`}
                     className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white"
                   >
                     <BookOpen className="w-4 h-4" />

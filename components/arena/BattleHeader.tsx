@@ -55,10 +55,13 @@ export const BattleHeader = memo(function BattleHeader({
     <header className="flex h-14 items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4">
       <div className="flex items-center gap-4">
         {showBack && (
-          <ArrowLeft
-            className="cursor-pointer h-5 w-5 text-white hover:text-zinc-400"
+          <button
             onClick={handleBack}
-          />
+            aria-label="Back"
+            className="shrink-0 text-white hover:text-zinc-400"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
         )}
         <div className="flex flex-col">
           <h1 className="text-sm font-bold leading-none">{challengeTitle}</h1>
@@ -71,11 +74,12 @@ export const BattleHeader = memo(function BattleHeader({
           size="sm"
           variant="ghost"
           onClick={() => setIsConfirmingReset(true)}
+          aria-label="Reset code"
           disabled={isRunning}
           className="text-zinc-400 hover:bg-zinc-800 hover:text-white"
         >
           <RotateCcw className="h-4 w-4" />
-          Reset code
+          <span className="hidden sm:inline">Reset code</span>
         </Button>
         <Button
           size="sm"

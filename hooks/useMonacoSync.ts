@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { Monaco } from "@monaco-editor/react";
-import type { editor } from "monaco-editor";
 
 /**
  * Hook to sync file contents to Monaco editor models
@@ -32,9 +31,9 @@ export function useMonacoSync(
           undefined, // Let Monaco detect language
           uri
         );
-        // Add to cache for efficient tracking
-        createdModelsRef.current.add(path);
       }
+      // Track every file of this battle, including the one the editor opened
+      createdModelsRef.current.add(path);
       // Do NOT call setValue on existing models - the Editor manages its own content
     });
 
@@ -59,4 +58,16 @@ export function useMonacoSync(
       createdModelsRef.current.delete(modelPath);
     });
   }, [monaco, fileContents]);
+
+  // Models are global to the page. Left behind, one battle's files would be
+  // type checked together with the next battle's.
+  useEffect(() => {
+    const created = createdModelsRef.current;
+    return () => {
+      created.forEach((path) => {
+        monaco?.editor.getModel(monaco.Uri.parse(path))?.dispose();
+      });
+      created.clear();
+    };
+  }, [monaco]);
 }

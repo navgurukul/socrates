@@ -186,6 +186,7 @@ export function VersusLandingContent({
                   </h2>
                   <button
                     onClick={() => setCreateFlipped(false)}
+                    aria-label="Close"
                     className="text-zinc-400 hover:text-white transition-colors"
                   >
                     <X className="w-5 h-5" />
@@ -317,6 +318,7 @@ export function VersusLandingContent({
                   <h2 className="text-xl font-bold text-white">Join a Room</h2>
                   <button
                     onClick={() => setJoinFlipped(false)}
+                    aria-label="Close"
                     className="text-zinc-400 hover:text-white transition-colors"
                   >
                     <X className="w-5 h-5" />

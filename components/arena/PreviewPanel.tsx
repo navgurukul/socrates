@@ -37,6 +37,7 @@ export const PreviewPanel = memo(function PreviewPanel({
                 size="icon"
                 className="h-6 w-6 text-zinc-400 hover:text-white"
                 onClick={onRefresh}
+                aria-label="Reload preview"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
               </Button>

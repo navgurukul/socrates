@@ -188,8 +188,6 @@ export function BattleProvider({
     renamePath,
   } = useFileSystem(instance);
 
-  // Type bridge for IntelliSense
-  const { injectIntelliSense } = useTypeBridge();
 
   // Battle Store - manages execution state
   const status = useBattleStore((state) => state.status);
@@ -223,6 +221,9 @@ export function BattleProvider({
   const completeTrace = useDebugTraceStore((state) => state.completeTrace);
   const resetTrace = useDebugTraceStore((state) => state.resetTrace);
   const trace = useDebugTraceStore((state) => state.trace);
+
+  // Type bridge for IntelliSense
+  const { injectIntelliSense } = useTypeBridge(monacoInstance);
 
   // Sync Monaco models with file contents
   useMonacoSync(monacoInstance, fileContents);

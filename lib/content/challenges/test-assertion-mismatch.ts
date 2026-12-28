@@ -60,7 +60,18 @@ A developer claims “the component works fine in the browser.”
       readOnly: true,
       hidden: true,
       file: {
-        contents: `<div id="root"></div>`,
+        contents: `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Status</title>
+    <style>body { background: #09090b; color: white; margin: 2rem; font-family: system-ui; }</style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>`,
       },
     },
     "vite.config.js": {
@@ -82,6 +93,19 @@ export default defineConfig({
   plugins: [react()],
   test: { environment: 'jsdom', globals: true }
 })`,
+      },
+    },
+    "src/main.tsx": {
+      readOnly: true,
+      hidden: true,
+      file: {
+        contents: `import React from 'react'
+import ReactDOM from 'react-dom/client'
+import Status from './Status'
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <Status online={true} />
+)`,
       },
     },
     "src/Status.tsx": {

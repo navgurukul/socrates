@@ -6,6 +6,8 @@ import { ActivityHeatmap } from "@/components/profile/ActivityHeatmap";
 import { BattleHistory } from "@/components/profile/BattleHistory";
 import { BackButton, PageContainer, PageNavSection } from "@/components/common";
 
+export const metadata = { title: "Your Profile | Bug Battle Arena" };
+
 export default async function ProfilePage() {
   const profileData = await getUserProfile();
 

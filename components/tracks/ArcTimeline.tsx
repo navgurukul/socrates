@@ -48,15 +48,15 @@ export function ArcTimeline({ arc, arcNumber }: ArcTimelineProps) {
         </div>
 
         {/* Mental Model Tag */}
-        <div className="flex items-center gap-2 ml-20">
+        <div className="flex items-center gap-2 sm:ml-20">
           {/* <span className="text-xs text-zinc-500 font-medium">
             Mental Model:
           </span> */}
-          <Lightbulb className="w-4 h-4 text-yellow-500" />
+          <Lightbulb className="w-4 h-4 shrink-0 text-yellow-500" />
 
           <Badge
             variant="outline"
-            className="text-xs bg-yellow-500/10 border-yellow-500/20 text-yellow-400"
+            className="shrink whitespace-normal text-xs bg-yellow-500/10 border-yellow-500/20 text-yellow-400"
           >
             {arc.mentalModel}
           </Badge>
@@ -64,7 +64,7 @@ export function ArcTimeline({ arc, arcNumber }: ArcTimelineProps) {
       </div>
 
       {/* Battle Nodes */}
-      <div className="ml-20 space-y-4">
+      <div className="sm:ml-20 space-y-4">
         {battles.length === 0 ? (
           <div className="text-sm text-zinc-500 italic p-4 border border-dashed border-zinc-700 rounded-lg">
             No battles available in this arc yet.

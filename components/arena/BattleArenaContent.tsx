@@ -16,6 +16,7 @@ import {
 import { lockedCode } from "@/lib/battleDrafts";
 import { buildFileTree } from "@/lib/fileUtils";
 import { getLanguageFromFilename } from "@/lib/utils";
+import { useIsNarrow } from "@/hooks/useIsNarrow";
 import { useBattle } from "@/hooks/useBattle";
 import { hasDevServer } from "@/lib/content/types";
 import { LAYOUT } from "@/lib/config/constants";
@@ -54,6 +55,8 @@ export function BattleArenaContent() {
     closeSuccess,
     isVersusMode,
   } = useBattle();
+
+  const isNarrow = useIsNarrow();
 
   // Build the tree structure efficiently
   const fileTree = useMemo(() => {
@@ -107,11 +110,16 @@ export function BattleArenaContent() {
         showBack={!isVersusMode}
       />
 
-      <ResizablePanelGroup direction="horizontal" className="flex-1 min-h-0">
+      {/* Side by side, or stacked on phones. The key resets the panel sizes. */}
+      <ResizablePanelGroup
+        key={isNarrow ? "stacked" : "columns"}
+        direction={isNarrow ? "vertical" : "horizontal"}
+        className="flex-1 min-h-0"
+      >
         <ResizablePanel
-          defaultSize={LAYOUT.SIDEBAR_DEFAULT_SIZE}
+          defaultSize={isNarrow ? 30 : LAYOUT.SIDEBAR_DEFAULT_SIZE}
           minSize={LAYOUT.SIDEBAR_MIN_SIZE}
-          maxSize={LAYOUT.SIDEBAR_MAX_SIZE}
+          maxSize={isNarrow ? 70 : LAYOUT.SIDEBAR_MAX_SIZE}
         >
           <SidebarPanel
             challenge={challenge}
@@ -126,11 +134,11 @@ export function BattleArenaContent() {
           />
         </ResizablePanel>
 
-        <ResizableHandle className="bg-zinc-800" />
+        <ResizableHandle withHandle={isNarrow} className="bg-zinc-800" />
 
         <ResizablePanel
-          defaultSize={LAYOUT.EDITOR_DEFAULT_SIZE}
-          minSize={LAYOUT.EDITOR_MIN_SIZE}
+          defaultSize={isNarrow ? 35 : LAYOUT.EDITOR_DEFAULT_SIZE}
+          minSize={isNarrow ? 10 : LAYOUT.EDITOR_MIN_SIZE}
         >
           <EditorPanel
             activeFile={activeFile}
@@ -148,10 +156,13 @@ export function BattleArenaContent() {
         />
 
         <ResizablePanel
-          defaultSize={LAYOUT.PREVIEW_DEFAULT_SIZE}
+          defaultSize={isNarrow ? 35 : LAYOUT.PREVIEW_DEFAULT_SIZE}
           minSize={LAYOUT.PREVIEW_MIN_SIZE}
         >
-          <ResizablePanelGroup direction="vertical" className="h-full">
+          <ResizablePanelGroup
+            direction={isNarrow ? "horizontal" : "vertical"}
+            className="h-full"
+          >
             <ResizablePanel
               defaultSize={LAYOUT.BOTTOM_PANEL_DEFAULT_SIZE}
               minSize={LAYOUT.BOTTOM_PANEL_MIN_SIZE}
